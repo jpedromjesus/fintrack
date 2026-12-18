@@ -267,6 +267,8 @@ td:last-child,th:last-child{text-align:right}
 .type[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .type em{position:absolute;top:5px;right:6px;font-style:normal;font-size:10px;font-weight:700;color:var(--good)}
 .type[aria-pressed="true"] em{color:inherit}
+/* taking cash out is not a type of spending: same grid, different look */
+.type.draw{grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:8px;background:none;box-shadow:inset 0 0 0 1.5px var(--axis);font-size:13px;padding:8px 10px}
 .cbedit{display:grid;gap:8px;background:var(--fill);border-radius:16px;padding:12px}
 .cbedit .seg{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
@@ -595,6 +597,15 @@ globalThis.Core = (() => {
       startBalance: kind === "credit" && isFinite(sb) && sb >= 0 ? round2(sb) : 0, startDate, createdAt,
     };
   }
+  // Money moved between the person's own accounts. It is not spending. For now: cash taken out of a card (`from`)
+  // into a cash wallet (`to`), in the currency the cash was received in.
+  function cleanMove(id, r) {
+    if (!r || typeof r !== "object" || typeof r.to !== "string" || !r.to) return null;
+    const amount = Number(r.amount);
+    if (!isFinite(amount) || amount <= 0 || !isYmd(r.date)) return null;
+    return { id, kind: "withdrawal", from: typeof r.from === "string" ? r.from.slice(0, 40) : "", to: r.to.slice(0, 40), amount: round2(amount), currency: r.currency === "EUR" ? "EUR" : "SAR",
+      rate: Number(r.rate) > 0 ? Number(r.rate) : null, date: r.date, createdAt: Number(r.createdAt) || 0 };
+  }
   function cleanTypes(list) {
     if (!Array.isArray(list) || !list.length) return null;
     const seen = new Set(), out = [];
@@ -655,7 +666,8 @@ globalThis.Core = (() => {
   // ----- debt -----
   // The statement balance is the truth. A payment without one is taken off the balance in full;
   // with one, the gap between the expected and the stated balance is interest and fees.
-  // For a credit card, `charges` are what was spent on it: each one raises the balance.
+  // For a credit card, `charges` are what was spent on it ("charge") or taken out of it as cash ("draw"): each raises the balance.
+  // For cash on hand, they are cash coming in ("in") and cash paid out ("out"); a "balance" entry is the amount set by hand.
   function timeline(debt, entries, charges) {
     const list = entries.filter((e) => e.debtId === debt.id).concat(charges || []).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
     let bal = debt.startBalance, paid = 0, charged = 0;
@@ -664,13 +676,15 @@ globalThis.Core = (() => {
       const prev = bal;
       let interest = null;
       if (e.kind === "charge") { charged += e.amount; bal = prev + e.amount; }
+      else if (e.kind === "draw" || e.kind === "in") bal = prev + e.amount;
+      else if (e.kind === "out") bal = prev - e.amount;
       else if (e.kind === "payment") {
         paid += e.amount;
         const expected = prev - e.amount;
         if (e.balanceAfter != null) { bal = e.balanceAfter; interest = round2(bal - expected); } else bal = Math.max(0, expected);
       } else { bal = e.balanceAfter; interest = round2(bal - prev); }
       bal = round2(bal);
-      points.push({ id: e.id, kind: e.kind, date: e.date, amount: e.amount, balance: bal, interest, createdAt: e.createdAt });
+      points.push({ id: e.id, kind: e.kind, date: e.date, amount: e.amount, balance: bal, interest, createdAt: e.createdAt, other: e.other });
     }
     return { points, balance: bal, paid: round2(paid), charged: round2(charged) };
   }
@@ -685,6 +699,44 @@ globalThis.Core = (() => {
       list.push({ id: t.id, kind: "charge", date: t.date, amount: round2(v), createdAt: t.createdAt });
     }
     return { list, skipped };
+  }
+  // Cash taken out of a credit card since its balance was first entered, in the card's currency: it adds to what is owed.
+  function cardDraws(moves, m, rate) {
+    const list = [];
+    let skipped = 0;
+    for (const v of moves) {
+      if (v.from !== m.id || v.date < m.startDate || (v.date === m.startDate && v.createdAt < m.createdAt)) continue;
+      const a = convert(v.amount, v.currency, m.currency, v.rate || rate);
+      if (a == null) { skipped++; continue; }
+      list.push({ id: v.id, kind: "draw", date: v.date, amount: round2(a), createdAt: v.createdAt, other: v.to });
+    }
+    return { list, skipped };
+  }
+  // Cash on hand for one cash wallet. Nothing is tracked until the amount is first set by hand or a withdrawal is logged;
+  // from that moment withdrawals add to it and expenses paid with it come off it. Setting the amount again is the truth
+  // from then on, and the gap to what was expected is kept as `interest` on that point (a negative gap is cash that left
+  // without being recorded). Returns null while nothing is tracked.
+  function cashFlow(txs, moves, entries, m, rate) {
+    const before = (a, b) => a.date < b.date || (a.date === b.date && a.createdAt < b.createdAt);
+    const sets = entries.filter((e) => e.debtId === m.id && e.kind === "balance"), ins = moves.filter((v) => v.to === m.id);
+    let first = null;
+    for (const e of sets.concat(ins)) if (!first || before(e, first)) first = e;
+    if (!first) return null;
+    const list = [];
+    let skipped = 0;
+    for (const v of ins) {
+      const a = convert(v.amount, v.currency, m.currency, v.rate || rate);
+      if (a == null) { skipped++; continue; }
+      list.push({ id: v.id, kind: "in", date: v.date, amount: round2(a), createdAt: v.createdAt, other: v.from });
+    }
+    for (const t of txs) {
+      if (t.method !== m.id || before(t, first)) continue;
+      const a = convert(t.amount, t.currency, m.currency, t.rate || rate);
+      if (a == null) { skipped++; continue; }
+      list.push({ id: t.id, kind: "out", date: t.date, amount: round2(a), createdAt: t.createdAt });
+    }
+    const tl = timeline({ id: m.id, startBalance: 0, startDate: first.date }, sets, list);
+    return { tl, skipped, since: first.date, firstId: first.id };
   }
 
   // ----- cashback -----
@@ -808,15 +860,15 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, txValue, summarize, series,
-    timeline, balanceAt, totalSeries, projection, blocks, cardCharges, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, normCur, cleanScan, isDup };
+    round2, convert, fmt, compact, niceScale, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, txValue, summarize, series,
+    timeline, balanceAt, totalSeries, projection, blocks, cardCharges, cardDraws, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, normCur, cleanScan, isDup };
 })();
 </script>
 <script type="module">
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-18b";
+const VERSION = "2026-12-18c";
 // Riyals per euro (mid-market) on the day this version was built. Used only on the very first start; Settings shows it with its date and changes it.
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
 // The preview copy runs on made-up records held in memory, so it can be tried without touching real ones.
@@ -1014,7 +1066,7 @@ function makeStore(idb, mem) {
 // ---------- state ----------
 const S = {
   tab: "month", month: C.monthKey(todayStr()), display: ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR",
-  txs: [], methods: [], mmap: new Map(), debts: [], entries: [], rate: null, rateDate: null,
+  txs: [], methods: [], mmap: new Map(), debts: [], entries: [], moves: [], rate: null, rateDate: null,
   types: C.DEFAULT_TYPES, typeIds: new Set(C.DEFAULT_TYPES.map((t) => t.id)),
   listType: "all", listMethod: "all", trendType: "all", daySel: null,
   sheet: null, draft: null, form: null, typeEdit: null, iconFor: null, flash: null, delArmed: false, pendingRestore: null,
@@ -1024,7 +1076,7 @@ let store = null;
 
 // Reads every stored record into the lists the screens use.
 function reindex() {
-  const txs = [], methods = [], debts = [], entries = [];
+  const txs = [], methods = [], debts = [], entries = [], moves = [];
   let settings = null, types = null;
   for (const [path, data] of store.mem) {
     const cut = path.indexOf("/"), col = path.slice(0, cut), id = path.slice(cut + 1);
@@ -1032,6 +1084,7 @@ function reindex() {
     else if (col === "methods") { const m = C.cleanMethod(id, data); if (m) methods.push(m); }
     else if (col === "debts") { const d = C.cleanDebt(id, data); if (d) debts.push(d); }
     else if (col === "debtlog") { const e = C.cleanEntry(id, data); if (e) entries.push(e); }
+    else if (col === "moves") { const v = C.cleanMove(id, data); if (v) moves.push(v); }
     else if (path === "meta/settings") settings = data;
     else if (path === "meta/types") types = data;
   }
@@ -1039,7 +1092,7 @@ function reindex() {
   const rank = { cash: 0, debit: 1, credit: 2 };
   methods.sort((a, b) => rank[a.kind] - rank[b.kind] || a.createdAt - b.createdAt);
   debts.sort((a, b) => a.createdAt - b.createdAt);
-  S.txs = txs; S.methods = methods; S.mmap = new Map(methods.map((m) => [m.id, m])); S.debts = debts; S.entries = entries;
+  S.txs = txs; S.methods = methods; S.mmap = new Map(methods.map((m) => [m.id, m])); S.debts = debts; S.entries = entries; S.moves = moves;
   S.rate = settings && Number(settings.rate) > 0 ? Number(settings.rate) : null;
   S.rateDate = settings && C.isYmd(settings.rateDate) ? settings.rateDate : null;
   S.types = (types && C.cleanTypes(types.list)) || C.DEFAULT_TYPES;
@@ -1099,6 +1152,23 @@ function demoSeed() {
     }
   }
   add(t0 - 3, "travel", 64.9, "card", "Flight change fee", "EUR");
+  // cash on hand: an amount set at the start, a withdrawal from the debit card whenever it runs low, and one recount
+  docs.set("debtlog/k0", { debtId: "cash", kind: "balance", amount: 0, date: start, balanceAfter: 350, createdAt: at(d0, 5) });
+  const paidCash = new Map();
+  for (const [p, v] of docs) if (p.startsWith("tx") && v.method === "cash") paidCash.set(v.date, (paidCash.get(v.date) || 0) + v.amount);
+  let onHand = 350;
+  for (let day = d0; day <= t0; day++) {
+    const date = C.fromDayNum(day), out = paidCash.get(date) || 0;
+    for (let k = 0; day > d0 && onHand - out < 100; k++) {
+      docs.set("moves/w" + day + "_" + k, { kind: "withdrawal", from: "debit", to: "cash", amount: 500, currency: "SAR", rate: START_RATE.rate, date, createdAt: at(day, 2 + k) });
+      onHand += 500;
+    }
+    onHand -= out;
+  }
+  const pick = (col, clean) => [...docs].filter(([p]) => p.startsWith(col)).map(([p, v]) => clean(p.slice(p.indexOf("/") + 1), v)).filter(Boolean);
+  const flow = C.cashFlow(pick("tx", C.cleanTx), pick("moves/", C.cleanMove), pick("debtlog/", C.cleanEntry), { id: "cash", currency: "SAR" }, START_RATE.rate);
+  const then = C.fromDayNum(t0 - 9), expected = C.balanceAt({ startBalance: 0 }, flow.tl.points, then);
+  docs.set("debtlog/k1", { debtId: "cash", kind: "balance", amount: 0, date: then, balanceAfter: Math.max(0, C.round2(expected - 15)), createdAt: at(t0 - 9, 950) });
   return docs;
 }
 // ---------- rendering ----------
@@ -1163,7 +1233,24 @@ function debtData() {
   if (!(original > 0)) return null;
   return { cur, tls, original, balance, missing, proj: C.projection(tls, todayStr(), cur, S.rate) };
 }
-const cardTimeline = (m) => { const ch = C.cardCharges(S.txs, m, S.rate); return { tl: C.timeline(m, S.entries, ch.list), skipped: ch.skipped }; };
+const cardTimeline = (m) => { const ch = C.cardCharges(S.txs, m, S.rate), dr = C.cardDraws(S.moves, m, S.rate); return { tl: C.timeline(m, S.entries, ch.list.concat(dr.list)), skipped: ch.skipped + dr.skipped }; };
+// Cash on hand, wallet by wallet. A wallet counts once its amount has been set or a withdrawal logged.
+const cashOf = (m) => C.cashFlow(S.txs, S.moves, S.entries, m, S.rate);
+function cashData() {
+  const list = [];
+  for (const m of S.methods) if (m.kind === "cash") { const f = cashOf(m); if (f) list.push({ m, ...f }); }
+  if (!list.length) return null;
+  const cur = list.every((x) => x.m.currency === list[0].m.currency) ? list[0].m.currency : S.display;
+  let total = 0, missing = 0;
+  for (const x of list) { const v = C.convert(x.tl.balance, x.m.currency, cur, S.rate); if (v == null) missing++; else total += v; }
+  return { cur, list, total, missing };
+}
+// What was taken out as cash in one month, in the given currency.
+function drawnIn(key, cur, pick) {
+  let sum = 0, n = 0;
+  for (const v of S.moves) if (C.monthKey(v.date) === key && (!pick || pick(v))) { const a = C.convert(v.amount, v.currency, cur, v.rate || S.rate); if (a != null) { sum += a; n++; } }
+  return { sum, n };
+}
 function cardsData() {
   const cards = S.methods.filter((m) => m.kind === "credit");
   if (!cards.length) return null;
@@ -1251,6 +1338,13 @@ function renderMonth() {
     owed.push(h("button", { class: "row", type: "button", id: "mCards", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("card")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, K.list.length === 1 ? "Owed on " + K.list[0].m.name : "Owed on cards"), h("span", { class: "t2", id: "mCardSub" }, h("span", {}, K.missing ? "Set the euro rate to count every card" : cardPaid > 0 ? C.fmt(cardPaid, K.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
       h("span", { class: "amt", id: "mCardAmt" }, C.fmt(K.owed, K.cur, true))));
+  }
+  const KH = cashData();
+  if (KH) {
+    const dr = drawnIn(key, KH.cur, (v) => KH.list.some((x) => x.m.id === v.to));
+    owed.push(h("button", { class: "row", type: "button", id: "mCash", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("cash")),
+      h("span", { class: "nm" }, h("span", { class: "t1" }, "Cash on hand"), h("span", { class: "t2", id: "mCashSub" }, h("span", {}, KH.missing ? "Set the euro rate to count every wallet" : dr.n ? C.fmt(dr.sum, KH.cur, true) + " withdrawn in " + C.monthName(key) : "Nothing withdrawn in " + C.monthName(key)))),
+      h("span", { class: "amt", id: "mCashAmt" }, C.fmt(KH.total, KH.cur, true))));
   }
   if (owed.length) out.push(h("div", { class: "group" }, owed));
 
@@ -1485,6 +1579,7 @@ function accounts() {
     for (const t of S.txs) if (t.method === m.id && C.monthKey(t.date) === key) { spent += C.convert(t.amount, t.currency, m.currency, t.rate || S.rate) || 0; count++; }
     const a = { id: m.id, kind: m.kind, name: m.name, color: m.color, currency: m.currency, m, spent, count, cb: cb.by.get(m.id) || null };
     if (m.kind === "credit") { const d = cardTimeline(m); a.tl = d.tl; a.skipped = d.skipped; }
+    else if (m.kind === "cash") { const f = cashOf(m); if (f) { a.tl = f.tl; a.skipped = f.skipped; a.held = f; } }
     list.push(a);
   }
   for (const d of S.debts) list.push({ id: d.id, kind: "loan", name: d.name, color: d.color, currency: d.currency, debt: d, tl: C.timeline(d, S.entries) });
@@ -1499,6 +1594,8 @@ function cardFace(a) {
     prog = h("div", { class: "wc-prog" }, h("i", { style: "width:" + Math.max(0, Math.min(100, share * 100)) + "%" }));
   } else if (a.kind === "credit") {
     amount = C.fmt(a.tl.balance, a.currency, true); kind = "Credit card, owed"; lab = "Spent in " + mon; big = C.fmt(a.spent, a.currency, true);
+  } else if (a.held) {
+    amount = C.fmt(a.tl.balance, a.currency, true); kind = "Cash, on hand"; lab = "Spent in " + mon; big = C.fmt(a.spent, a.currency, true);
   } else {
     amount = C.fmt(a.spent, a.currency, true); kind = KIND_NAME[a.kind] + ", spent in " + mon; lab = "Expenses in " + mon; big = String(a.count);
   }
@@ -1511,6 +1608,7 @@ function cardFace(a) {
 function cardLabel(a) {
   if (a.kind === "loan") return a.name + ", loan, " + C.fmt(a.tl.balance, a.currency, true) + " left to pay";
   if (a.kind === "credit") return a.name + ", credit card, " + C.fmt(a.tl.balance, a.currency, true) + " owed";
+  if (a.held) return a.name + ", cash, " + C.fmt(a.tl.balance, a.currency, true) + " on hand";
   return a.name + ", " + KIND_NAME[a.kind].toLowerCase() + ", " + C.fmt(a.spent, a.currency, true) + " spent this month";
 }
 function targets() {
@@ -1673,6 +1771,23 @@ function entryRow(owner, cur, p, many, today) {
     h("span", { class: "nm" }, h("span", { class: "t1" }, pay ? "Payment" : "Balance update"), h("span", { class: "t2" }, h("span", {}, C.dayLabel(p.date, today) + (pay ? ", balance after " + C.fmt(p.balance, cur) : "") + extra))),
     h("span", { class: "amt" }, C.fmt(pay ? p.amount : p.balance, cur)));
 }
+// A cash withdrawal, shown on the wallet it went into ("in") or on the card it came out of ("draw").
+function moveRow(p, cur, today, onCash) {
+  const other = methodOf(p.other);
+  return h("button", { class: "row", type: "button", onclick: () => openForm("draw", { id: p.id }) },
+    h("span", { class: "badge" }, icon("cash")),
+    h("span", { class: "nm" }, h("span", { class: "t1" }, onCash ? "Withdrawal" : "Cash withdrawal"),
+      h("span", { class: "t2" }, h("span", {}, C.dayLabel(p.date, today) + (onCash ? ", from " + (other ? other.name : "another account") : other ? ", into " + other.name : "")))),
+    h("span", { class: "amt" }, C.fmt(p.amount, cur)));
+}
+// The cash on hand as set by hand, with the gap to what the records expected.
+function setRow(a, cur, p, today, first) {
+  const gap = first || p.interest == null || Math.abs(p.interest) < 0.5 ? "" : p.interest < 0 ? ", " + C.fmt(-p.interest, cur) + " less than expected" : ", " + C.fmt(p.interest, cur) + " more than expected";
+  return h("button", { class: "row", type: "button", onclick: () => openForm("entry", { id: p.id, owner: a.id }) },
+    h("span", { class: "badge" }, icon("pencil")),
+    h("span", { class: "nm" }, h("span", { class: "t1" }, "Amount set"), h("span", { class: "t2" }, h("span", {}, C.dayLabel(p.date, today) + gap))),
+    h("span", { class: "amt" }, C.fmt(p.balance, cur)));
+}
 function balanceChart(series, eta, cur, label, minSpan) {
   const today = todayStr(), now = series[series.length - 1].balance;
   const readL = h("span", {}, "Today"), readR = h("b", {}, C.fmt(now, cur, true));
@@ -1702,13 +1817,14 @@ function detail(a) {
     const hist = tl.points.filter((p) => p.kind !== "start").reverse();
     if (hist.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("History"), h("div", { class: "group", id: "dHist" }, hist.slice(0, 40).map((p) => entryRow(a, cur, p, false, today)))));
   } else {
-    const m = a.m, rates = C.cbRates(m), credit = a.kind === "credit";
+    const m = a.m, rates = C.cbRates(m), credit = a.kind === "credit", cash = a.kind === "cash", held = a.held || null;
     let year = 0;
     for (let k = key.slice(0, 4) + "-01"; k <= key; k = C.addMonths(k, 1)) { const r = C.cashbackMonth(S.txs, S.mmap, k, cur, S.rate).by.get(m.id); if (r) year += r.earned; }
     let paidIn = 0;
     if (credit) for (const p of a.tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paidIn += p.amount;
     const cells = [kv("Spent in " + mon, C.fmt(a.spent, cur, true), a.count + (a.count === 1 ? " expense" : " expenses"), "cSpent")];
     if (credit) cells.push(kv("Paid in " + mon, C.fmt(paidIn, cur, true), paidIn > 0 ? "taken off the balance" : "No payment logged", "cPaid"));
+    if (cash) { const dr = drawnIn(key, cur, (v) => v.to === m.id); cells.push(kv("Withdrawn in " + mon, C.fmt(dr.sum, cur, true), dr.n ? dr.n + (dr.n === 1 ? " withdrawal" : " withdrawals") : "No withdrawal logged", "kDrawn")); }
     if (rates.length) {
       cells.push(kv("Cashback in " + mon, C.fmt(a.cb ? a.cb.earned : 0, cur), a.cb && a.cb.capped ? "Monthly cap reached" : rates.map((r) => r + "%").join(" or ") + (m.cbCap ? ", up to " + C.fmt(m.cbCap, cur, true) + " a month" : ""), "cCb"));
       cells.push(kv("Cashback in " + key.slice(0, 4), C.fmt(year, cur), "so far this year", "cCbYear"));
@@ -1716,7 +1832,20 @@ function detail(a) {
     out.push(h("div", { class: "plate", style: "margin-top:14px" },
       credit ? [h("p", { class: "lab" }, "Owed today"), h("p", { class: "hero", id: "cOwed" }, C.fmt(a.tl.balance, cur, true)),
         a.skipped ? h("p", { class: "note" }, a.skipped + (a.skipped === 1 ? " expense in another currency is" : " expenses in another currency are") + " not counted. Set the euro rate in Settings.") : null] : null,
-      h("div", { class: "kv", style: credit ? "" : "margin-top:0;padding-top:0;border-top:0" }, cells)));
+      cash ? [h("p", { class: "lab" }, "Cash on hand"),
+        held ? h("p", { class: "hero", id: "kHand" }, C.fmt(a.tl.balance, cur, true)) : h("p", { class: "hero", id: "kHand", style: "font-size:30px;color:var(--ink3)" }, "Not set yet"),
+        !held ? h("p", { class: "cap", style: "margin-top:6px", id: "kHelp" }, "Enter what you have on you, or log a withdrawal. From then on, what you pay in cash comes off it.") : null,
+        held && a.tl.balance < -0.004 ? h("p", { class: "note", id: "kNeg" }, "More cash went out than came in on record. Log the missing withdrawal, or edit the amount.") : null,
+        held && a.skipped ? h("p", { class: "note" }, a.skipped + (a.skipped === 1 ? " entry in another currency is" : " entries in another currency are") + " not counted. Set the euro rate in Settings.") : null] : null,
+      h("div", { class: "kv", style: credit || cash ? "" : "margin-top:0;padding-top:0;border-top:0" }, cells)));
+    if (cash) {
+      out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "kDraw", onclick: () => openForm("draw", { to: m.id }) }, "Withdraw cash"), h("button", { class: "btn", type: "button", id: "kSet", onclick: () => openForm("bal", { owner: a.id }) }, held ? "Edit amount" : "Set amount")));
+      if (held) {
+        const series = [];
+        for (const p of a.tl.points) { const last = series[series.length - 1], b = Math.max(0, p.balance); if (last && last.date === p.date) last.balance = b; else series.push({ date: p.date, balance: b }); }
+        if (series.length >= 2 && series.some((p) => p.balance > 0)) out.push(h("div", { class: "plate", style: "margin-top:14px" }, h("p", { class: "lab" }, "Cash on hand over time"), balanceChart(series, null, cur, "Cash on hand over time. Use the arrow keys to read each day's amount.", 21)));
+      }
+    }
     if (credit) {
       out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "cPay", onclick: () => openForm("pay", { owner: a.id }) }, "Pay card"), h("button", { class: "btn", type: "button", id: "cBal", onclick: () => openForm("bal", { owner: a.id }) }, "Update balance")));
       const pts = a.tl.points, series = [];
@@ -1724,13 +1853,19 @@ function detail(a) {
       if (series.length >= 2) out.push(h("div", { class: "plate", style: "margin-top:14px" }, h("p", { class: "lab" }, "Balance over time"), balanceChart(series, null, cur, "Card balance over time. Use the arrow keys to read each day's balance.", 21)));
     }
     const mine = S.txs.filter((t) => t.method === m.id).slice(0, 5);
-    if (mine.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("Latest on this card", h("button", { class: "link", type: "button", onclick: () => { S.listMethod = m.id; S.listType = "all"; S.month = C.monthKey(todayStr()); go("list"); } }, "All expenses")), h("div", { class: "group", id: "cLatest" }, mine.map((t) => txRow(t, today, true, true)))));
+    if (mine.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section(cash ? "Latest paid in cash" : "Latest on this card", h("button", { class: "link", type: "button", onclick: () => { S.listMethod = m.id; S.listType = "all"; S.month = C.monthKey(todayStr()); go("list"); } }, "All expenses")), h("div", { class: "group", id: "cLatest" }, mine.map((t) => txRow(t, today, true, true)))));
     if (credit) {
-      const hist = a.tl.points.filter((p) => p.kind === "payment" || p.kind === "balance").reverse();
-      if (hist.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("Payments"), h("div", { class: "group", id: "cHist" }, hist.slice(0, 20).map((p) => entryRow(a, cur, p, false, today)))));
+      const hist = a.tl.points.filter((p) => p.kind === "payment" || p.kind === "balance" || p.kind === "draw").reverse();
+      if (hist.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section(hist.some((p) => p.kind === "draw") ? "Payments and withdrawals" : "Payments"), h("div", { class: "group", id: "cHist" }, hist.slice(0, 20).map((p) => (p.kind === "draw" ? moveRow(p, cur, today, false) : entryRow(a, cur, p, false, today))))));
+    } else if (cash && held) {
+      const hist = a.tl.points.filter((p) => p.kind === "in" || p.kind === "balance").reverse();
+      if (hist.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("Withdrawals and amounts set"), h("div", { class: "group", id: "kHist" }, hist.slice(0, 30).map((p) => (p.kind === "in" ? moveRow(p, cur, today, true) : setRow(a, cur, p, today, p.id === held.firstId))))));
+    } else if (!cash) {
+      const draws = S.moves.filter((v) => v.from === m.id).sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : y.createdAt - x.createdAt));
+      if (draws.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("Cash withdrawals"), h("div", { class: "group", id: "bDraws" }, draws.slice(0, 20).map((v) => moveRow({ id: v.id, date: v.date, amount: v.amount, other: v.to }, v.currency, today, false)))));
     }
   }
-  out.push(h("button", { class: "btn wide", type: "button", id: "wEdit", style: "margin-top:14px", onclick: () => openForm("acct", { id: a.id }) }, icon("pencil"), a.kind === "loan" ? "Edit loan" : "Edit " + (a.kind === "cash" ? "cash" : "card")));
+  out.push(h("button", { class: "btn wide", type: "button", id: "wEdit", style: "margin-top:14px", onclick: () => openForm("acct", { id: a.id }) }, icon("pencil"), a.kind === "loan" ? "Edit loan" : a.kind === "cash" ? "Name and colour" : "Edit card"));
   return out;
 }
 // ---------- sheets ----------
@@ -1927,7 +2062,9 @@ function paintTypes() {
   fill($("addTypes"), S.types.filter((t) => !t.hidden || t.id === sel).map((t) => h("button", {
     class: "type", type: "button", "aria-pressed": edit ? String(sel === t.id) : null,
     onclick: () => { if (edit) { d.type = t.id; if (!d.fix && m) d.cb = C.cbDefault(m, t.id); paintTypes(); paintCb(); } else commitAdd(t.id); },
-  }, icon(t.icon), h("span", {}, t.name), mark(t))));
+  }, icon(t.icon), h("span", {}, t.name), mark(t))),
+    // Not a type: taking cash out is not spending. It sits here so that logging it is the same two taps.
+    !edit && S.methods.some((x) => x.kind === "cash") ? h("button", { class: "type draw", type: "button", id: "addDraw", "aria-label": "Withdraw cash. Not an expense.", onclick: commitDraw }, icon("cash"), h("span", {}, "Withdraw cash")) : null);
 }
 function press(k) {
   const d = S.draft;
@@ -1957,6 +2094,26 @@ async function commitAdd(typeId) {
     S.flash = id; setTimeout(() => { S.flash = null; }, 1800);
     const back = m && data.cb > 0 ? C.txCashback(C.cleanTx(id, data), m, S.rate) : 0;
     toast("Saved " + C.fmt(amount, d.cur) + " in " + typeOf(typeId).name + (back > 0 ? ", " + C.fmt(back, m.currency) + " back" : ""), () => store.del(path).catch(saveFailed));
+  } catch (e) {
+    saveFailed(e);
+    S.draft = d; openAdd(null, true);
+  }
+}
+// Cash taken out of a card: saved at once when a card is chosen, otherwise the form asks which card it came from.
+async function commitDraw() {
+  const d = S.draft, amount = C.entryValue(d.s);
+  if (!(amount > 0)) return needAmount();
+  if (S.dead) return hint("This copy can't save.");
+  const wallets = S.methods.filter((x) => x.kind === "cash"), to = wallets.find((x) => x.currency === d.cur) || wallets[0], m = methodOf(d.method);
+  if (!to) return hint("Add cash to your wallet first");
+  const date = C.isYmd(d.date) ? d.date : todayStr();
+  if (!m || m.kind === "cash") return openForm("draw", { to: to.id, amount: String(amount), cur: d.cur, date });
+  const id = store.id(), path = "moves/" + id;
+  closeSheet();
+  try {
+    await store.set(path, { kind: "withdrawal", from: m.id, to: to.id, amount, currency: d.cur, rate: S.rate || null, date, createdAt: Date.now() });
+    haptic(); ls.set("drawFrom", m.id);
+    toast("Withdrew " + C.fmt(amount, d.cur) + " from " + m.name, () => store.del(path).catch(saveFailed));
   } catch (e) {
     saveFailed(e);
     S.draft = d; openAdd(null, true);
@@ -2014,6 +2171,7 @@ async function submit(fn, okMsg, after) {
 function owner(id) {
   const m = S.mmap.get(id);
   if (m && m.kind === "credit") return { id, name: m.name, currency: m.currency, card: true };
+  if (m && m.kind === "cash") return { id, name: m.name, currency: m.currency, card: false, cash: true };
   const d = S.debts.find((x) => x.id === id);
   return d ? { id, name: d.name, currency: d.currency, card: false } : null;
 }
@@ -2029,6 +2187,15 @@ function openForm(mode, arg) {
     f.types = new Set(m ? m.cbTypes : []);
     f.redo = false;
     f.vals = { name: f.rec ? f.rec.name : "", bal: "", orig: "", base: m && m.cbBase ? m.cbBase : "", high: m && m.cbHigh ? m.cbHigh : "", cap: m && m.cbCap ? m.cbCap : "" };
+  } else if (mode === "draw") {
+    const v = a.id ? S.moves.find((x) => x.id === a.id) : null;
+    if (a.id && !v) { S.form = null; return; }
+    const cards = S.methods.filter((x) => x.kind !== "cash"), wallets = S.methods.filter((x) => x.kind === "cash"), last = ls.get("drawFrom", null);
+    f.rec = v || null;
+    f.to = v ? v.to : a.to && methodOf(a.to) ? a.to : wallets[0] ? wallets[0].id : "";
+    f.from = v ? v.from : a.from && methodOf(a.from) ? a.from : cards.some((x) => x.id === last) ? last : (cards.find((x) => x.kind === "debit") || cards[0] || { id: "" }).id;
+    f.cur = v ? v.currency : a.cur || (methodOf(f.to) ? methodOf(f.to).currency : "SAR");
+    f.vals = { amt: v ? String(v.amount) : a.amount || "", date: v ? v.date : a.date || todayStr() };
   }
   paintForm();
   openSheet("form");
@@ -2036,7 +2203,7 @@ function openForm(mode, arg) {
 // Keeps what was typed when the form is redrawn (for example after picking another kind).
 function keepVals() {
   const f = S.form;
-  for (const [k, id] of [["name", "afName"], ["bal", "afBal"], ["orig", "afOrig"], ["base", "afBase"], ["high", "afHigh"], ["cap", "afCap"]]) { const el = $(id); if (el) f.vals[k] = el.value; }
+  for (const [k, id] of [["name", "afName"], ["bal", "afBal"], ["orig", "afOrig"], ["base", "afBase"], ["high", "afHigh"], ["cap", "afCap"], ["amt", "wfAmt"], ["date", "wfDate"]]) { const el = $(id); if (el) f.vals[k] = el.value; }
 }
 function paintForm() {
   const f = S.form, body = $("formBody"), title = $("formTitle"), today = todayStr();
@@ -2053,6 +2220,7 @@ function paintForm() {
       edit ? null : h("div", { class: "f" }, h("span", {}, "Currency"), seg([["SAR", "Riyals"], ["EUR", "Euros"]], cur, (x) => { f.cur = x; }, "Currency")),
       !edit && kind === "credit" ? field("Owed on it today", numInput("afBal", v.bal), "From your banking app. Leave empty if it is paid off. Spending on the card adds to this; paying it takes it down.") : null,
       !edit && loan ? field("Balance today", numInput("afBal", v.bal), "What you still owe, from your latest statement.") : null,
+      !edit && kind === "cash" ? field("Cash on hand today (optional)", numInput("afBal", v.bal), "What you have on you. Cash payments then come off it and withdrawals add to it. You can edit it at any time.") : null,
       !edit && loan ? field("Original amount (optional)", numInput("afOrig", v.orig), "If part is already paid, enter what you started with so the progress counts it.") : null,
       kind === "credit" || kind === "debit" ? h("div", { class: "cbedit" }, h("span", { class: "lab", style: "font-weight:600" }, "Cashback (optional)"),
         h("div", { class: "two", style: "grid-template-columns:1fr 1fr" }, field("Usual rate, %", numInput("afBase", v.base, "2.5")), field("Higher rate, %", numInput("afHigh", v.high, "5"))),
@@ -2065,23 +2233,49 @@ function paintForm() {
   } else if (f.mode === "pay" || f.mode === "bal") {
     const o = owner(f.arg.owner), pay = f.mode === "pay";
     if (!o) return closeSheet();
-    title.textContent = pay ? (o.card ? "Pay " + o.name : "Log a payment") : "Update balance";
+    title.textContent = pay ? (o.card ? "Pay " + o.name : "Log a payment") : o.cash ? "Cash on hand" : "Update balance";
+    const held = o.cash ? cashOf(methodOf(o.id)) : null;
     fill(body,
       pay ? field("Amount paid, in " + (o.currency === "EUR" ? "euros" : "riyals"), numInput("dfAmt")) : null,
+      o.cash ? field("Cash you have now, in " + (o.currency === "EUR" ? "euros" : "riyals"), numInput("dfAfter", null, held ? String(Math.max(0, held.tl.balance)) : "0"), held ? "The records say " + C.fmt(held.tl.balance, o.currency) + ". Type what you really have; the difference is kept in the history." : "Count what you have on you. From now on, cash payments come off it and withdrawals add to it.") : null,
       field("Date", h("input", { id: "dfDate", class: "inp", type: "date", value: today })),
-      pay ? field(o.card ? "Owed after this payment (optional)" : "Balance after this payment (optional)", numInput("dfAfter"), o.card ? "From your banking app. Without it, the whole payment comes off what is owed." : "From your statement. With it, FinTrack works out interest and fees. Without it, the whole payment comes off the balance.")
+      o.cash ? null : pay ? field(o.card ? "Owed after this payment (optional)" : "Balance after this payment (optional)", numInput("dfAfter"), o.card ? "From your banking app. Without it, the whole payment comes off what is owed." : "From your statement. With it, FinTrack works out interest and fees. Without it, the whole payment comes off the balance.")
           : field(o.card ? "Owed on your banking app" : "Balance on your statement", numInput("dfAfter"), o.card ? "Use this whenever the app shows a different amount, for example after cashback or a refund." : "Use this when the bank shows a new balance, for example after interest."),
-      err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: pay ? savePay : saveBal }, pay ? "Save payment" : "Save balance"));
+      err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: pay ? savePay : saveBal }, pay ? "Save payment" : o.cash ? "Save amount" : "Save balance"));
   } else if (f.mode === "entry") {
     const o = owner(f.arg.owner), e = S.entries.find((x) => x.id === f.arg.id);
     if (!o || !e) return closeSheet();
     const pay = e.kind === "payment";
-    title.textContent = pay ? "Payment" : "Balance update";
-    const dl = h("dl", { class: "dl" }, h("dt", {}, "Date"), h("dd", {}, C.dateLong(e.date)), h("dt", {}, o.card ? "Card" : "Loan"), h("dd", {}, o.name));
+    title.textContent = pay ? "Payment" : o.cash ? "Amount set" : "Balance update";
+    const dl = h("dl", { class: "dl" }, h("dt", {}, "Date"), h("dd", {}, C.dateLong(e.date)), h("dt", {}, o.card ? "Card" : o.cash ? "Wallet" : "Loan"), h("dd", {}, o.name));
     if (pay) dl.append(h("dt", {}, "Amount paid"), h("dd", {}, C.fmt(e.amount, o.currency)));
-    if (e.balanceAfter != null) dl.append(h("dt", {}, pay ? "Balance after" : "Balance"), h("dd", {}, C.fmt(e.balanceAfter, o.currency)));
-    fill(body, dl, err, confirmBtn("Delete this entry", async () => { await store.del("debtlog/" + e.id); closeSheet(); toast("Entry deleted"); }));
+    if (e.balanceAfter != null) dl.append(h("dt", {}, pay ? "Balance after" : o.cash ? "Cash on hand" : "Balance"), h("dd", {}, C.fmt(e.balanceAfter, o.currency)));
+    fill(body, dl, o.cash ? h("p", { class: "cap" }, "To correct it, delete this entry or set a new amount.") : null, err, confirmBtn("Delete this entry", async () => { await store.del("debtlog/" + e.id); closeSheet(); toast("Entry deleted"); }));
+  } else if (f.mode === "draw") {
+    const edit = !!f.rec, v = f.vals, cards = S.methods.filter((x) => x.kind !== "cash"), wallets = S.methods.filter((x) => x.kind === "cash"), src = methodOf(f.from);
+    title.textContent = edit ? "Withdrawal" : "Withdraw cash";
+    const pick = (items, value, set, label, id) => h("div", { class: "pick", id, role: "group", "aria-label": label }, items.map((x) => h("button", { class: "chip", type: "button", "aria-pressed": String(value === x.id), "data-v": x.id, onclick: () => { keepVals(); set(x.id); paintForm(); } }, x.id ? h("i", { class: "mdot", style: mcolor(x) }) : null, x.name)));
+    const lost = edit && f.from && !src ? [{ id: f.from, name: "A removed card" }] : [];
+    fill(body,
+      field("Amount, in " + (f.cur === "EUR" ? "euros" : "riyals"), numInput("wfAmt", v.amt)),
+      h("div", { class: "f" }, h("span", {}, "Taken from"), pick(cards.concat(lost, [{ id: "", name: "Somewhere else" }]), f.from, (x) => { f.from = x; }, "Taken from", "wfFrom")),
+      wallets.length > 1 || (wallets.length === 1 && f.to !== wallets[0].id) ? h("div", { class: "f" }, h("span", {}, "Into"), pick(wallets, f.to, (x) => { f.to = x; if (!f.rec && !f.arg.cur) f.cur = methodOf(x).currency; }, "Into", "wfTo")) : null,
+      field("Date", h("input", { id: "wfDate", class: "inp", type: "date", value: v.date })),
+      h("p", { class: "cap", id: "wfNote" }, src && src.kind === "credit" ? "Not an expense. It adds to your cash on hand, and to what you owe on " + src.name + "." : "Not an expense. It adds to your cash on hand; what you then pay in cash is the expense."),
+      err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: saveDraw }, edit ? "Save changes" : "Save withdrawal"),
+      edit ? confirmBtn("Delete this withdrawal", async () => { await store.del("moves/" + f.rec.id); closeSheet(); toast("Withdrawal deleted"); }) : null);
   }
+}
+function saveDraw() {
+  keepVals();
+  const f = S.form, amt = C.parseNum(f.vals.amt, true), date = f.vals.date, src = methodOf(f.from);
+  if (!(amt > 0)) return formErr("Enter how much cash you took out.");
+  if (!C.isYmd(date)) return formErr("Pick the date.");
+  // The wallet can be gone when a credit card still owes an old withdrawal; then only the card side is left to edit.
+  if (!methodOf(f.to) && S.methods.some((x) => x.kind === "cash")) return formErr("Pick where the cash went.");
+  const data = { kind: "withdrawal", from: f.from || "", to: f.to, amount: C.round2(amt), currency: f.cur, rate: (f.rec && f.rec.rate) || S.rate || null, date, createdAt: f.rec ? f.rec.createdAt : Date.now() };
+  if (!f.rec && f.from) ls.set("drawFrom", f.from);
+  submit(() => store.set("moves/" + (f.rec ? f.rec.id : store.id()), data), f.rec ? "Saved changes" : "Withdrew " + C.fmt(data.amount, f.cur) + (src ? " from " + src.name : ""));
 }
 function saveAcct() {
   keepVals();
@@ -2115,16 +2309,21 @@ function saveAcct() {
     if (!(orig >= bal)) return formErr("The original amount can't be smaller than today's balance.");
     return submit(() => store.set("debts/" + id, { name, currency: cur, color, original: C.round2(orig), startBalance: C.round2(bal), startDate: today, createdAt: now }), "Loan added");
   }
-  const bal = kind === "credit" ? num(v.bal) || 0 : 0;
+  const bal = kind === "credit" ? num(v.bal) || 0 : 0, hand = kind === "cash" ? num(v.bal) : null;
   if (!(bal >= 0)) return formErr("Check the amount owed today.");
+  if (hand != null && !(hand >= 0)) return formErr("Check the cash on hand, or leave it empty.");
   const back = S.form.arg.fromAdd;
   if (kind === "credit") ls.set("method", id);   // a new credit card becomes the one offered first
-  submit(() => store.set("methods/" + id, { kind, name, color, currency: cur, ...cb, startBalance: C.round2(bal), startDate: today, createdAt: now }), kind === "cash" ? "Added" : "Card added",
+  const docs = [["methods/" + id, { kind, name, color, currency: cur, ...cb, startBalance: C.round2(bal), startDate: today, createdAt: now }]];
+  if (hand != null) docs.push(["debtlog/" + store.id(), { debtId: id, kind: "balance", amount: 0, date: today, balanceAfter: C.round2(hand), createdAt: now + 1 }]);
+  submit(() => store.batch(docs), kind === "cash" ? "Added" : "Card added",
     back ? () => { if (S.draft) { S.draft.method = id; S.draft.force = undefined; openAdd(null, true); toast("Card added"); } else closeSheet(); } : null);
 }
 async function removeAcct(id, loan) {
   const changes = [[(loan ? "debts/" : "methods/") + id, undefined]];
   for (const e of S.entries) if (e.debtId === id) changes.push(["debtlog/" + e.id, undefined]);
+  // Withdrawals into a removed cash wallet go with it, unless a credit card still owes them. One taken from a removed card stays as cash received.
+  for (const v of S.moves) if (v.to === id && !(methodOf(v.from) && methodOf(v.from).kind === "credit")) changes.push(["moves/" + v.id, undefined]);
   await store.batch(changes);
   W.sel = null;
   closeSheet(); toast(loan ? "Loan removed" : "Removed");
@@ -2140,9 +2339,9 @@ function savePay() {
 function saveBal() {
   const o = owner(S.form.arg.owner), date = $("dfDate").value, after = C.parseNum($("dfAfter").value, true);
   if (!o) return closeSheet();
-  if (!(after >= 0)) return formErr(o.card ? "Enter what the app shows as owed." : "Enter the balance on your statement.");
+  if (!(after >= 0)) return formErr(o.card ? "Enter what the app shows as owed." : o.cash ? "Enter how much cash you have." : "Enter the balance on your statement.");
   if (!C.isYmd(date)) return formErr("Pick the date.");
-  submit(() => store.set("debtlog/" + store.id(), { debtId: o.id, kind: "balance", amount: 0, date, balanceAfter: C.round2(after), createdAt: Date.now() }), "Balance saved");
+  submit(() => store.set("debtlog/" + store.id(), { debtId: o.id, kind: "balance", amount: 0, date, balanceAfter: C.round2(after), createdAt: Date.now() }), o.cash ? "Cash on hand saved" : "Balance saved");
 }
 
 // ---------- settings ----------
@@ -2228,7 +2427,7 @@ function readBackup(text) {
   let tx = 0, debts = 0, cards = 0;
   for (const path of Object.keys(j.docs)) {
     const data = j.docs[path];
-    if (!/^(tx\d{4}|debts|debtlog|methods|meta)\/[A-Za-z0-9_.~:@+-]{1,200}$/.test(path) || !data || typeof data !== "object" || Array.isArray(data)) continue;
+    if (!/^(tx\d{4}|debts|debtlog|methods|moves|meta)\/[A-Za-z0-9_.~:@+-]{1,200}$/.test(path) || !data || typeof data !== "object" || Array.isArray(data)) continue;
     docs[path] = data;
     if (path.startsWith("tx")) tx++; else if (path.startsWith("debts/")) debts++; else if (path.startsWith("methods/")) cards++;
   }
