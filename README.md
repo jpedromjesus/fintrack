@@ -24,3 +24,4 @@ This repository holds only the app's code. Every record you enter is stored on y
 | `sw.js` | Keeps the app available offline |
 | `manifest.webmanifest`, `icons/` | Name and icon for the Home Screen |
 | `fonts/` | Barlow and Barlow Condensed, under the SIL Open Font License (see `fonts/LICENSE.txt`) |
+| `next/` | A preview of the next version. It runs on built-in demo records, stores nothing, and does not read the app's records |
