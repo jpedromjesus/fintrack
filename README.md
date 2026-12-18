@@ -13,7 +13,8 @@ This repository holds only the app's code. Every record you enter is stored on y
 ## Install on an iPhone
 
 1. Open the site in Safari.
-2. Tap Share, then Add to Home Screen.
+2. Tap Share (on iOS 26 it is under the three-dot button next to the address bar), then Add to Home Screen.
+3. Leave "Open as Web App" on and tap Add.
 
 ## Files
 

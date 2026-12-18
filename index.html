@@ -951,7 +951,7 @@ function renderNotice() {
   if (n.state === "none") msg = S.device ? "This browser can't keep records. Open FinTrack in Safari, then add it to your Home Screen." : "This copy can't save. Open FinTrack from your Claude artifacts while signed in.";
   else if (n.dead) { msg = "Lost the connection to your saved data."; act = ["Reconnect", () => { if (db) { watchAll(); renderNotice(); } }]; }
   else if (n.late) msg = got.size ? "Showing what this device last saw. It may be out of date." : "Can't reach your saved data yet. Still trying.";
-  else if (S.install) msg = "To use FinTrack as an app, tap Share, then Add to Home Screen. Records added here in Safari stay in Safari.";
+  else if (S.install) msg = "To use FinTrack as an app, tap Share (on newer iPhones it is under the three-dot button), then Add to Home Screen. Records added here in Safari stay in Safari.";
   else if (backupDue()) {
     const last = ls.get("backupAt", null);
     msg = "Your records live only on this device. " + (C.isYmd(last) ? "Last backup " + C.dateLong(last) + "." : "No backup yet.");
