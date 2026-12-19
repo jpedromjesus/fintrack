@@ -991,7 +991,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-20a";
+const VERSION = "2026-12-20b";
 // Riyals per euro (mid-market) on the day this version was built. Used only on the very first start; Settings shows it with its date and changes it.
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
 // The preview copy runs on made-up records held in memory, so it can be tried without touching real ones.
@@ -2191,7 +2191,7 @@ function askPoint(p) {
   panel("Restore point", () => [
     h("dl", { class: "dl" }, h("dt", {}, "Kept"), h("dd", {}, whenLabel(p.at)), h("dt", {}, "Why"), h("dd", {}, p.reason), h("dt", {}, "Holds"), h("dd", {}, p.count + (p.count === 1 ? " record" : " records")), h("dt", {}, "Written by"), h("dd", {}, "FinTrack " + p.version)),
     h("p", { class: "cap" }, "Going back replaces the records on this phone with this point. The records as they are now are kept as a restore point first."),
-    errLine(), confirmBtn("Go back to this point", () => goBackTo(p.id))]);
+    errLine(), confirmBtn("Go back to this point", () => goBackTo(p.id), "clock")]);
 }
 
 // ----- the copy on GitHub -----
@@ -2522,7 +2522,7 @@ async function ghAskChoose(given) {
         try { index = await ghIndex(conf); } catch (e) { formErr(ghSays(e)); return false; }
         const files = {}; for (const f of Object.keys(index || {})) files[f] = { sha: index[f], mark: "?" };
         return useMine(files);
-      })]);
+      }, "cloud")]);
     return;
   }
   panel("Two sets of records", () => fail ? [h("p", { class: "cap", id: "ghChooseErr" }, ghSays(fail)), errLine(), h("button", { class: "btn wide", type: "button", onclick: () => ghAskChoose() }, "Try again")] : [
@@ -2540,7 +2540,7 @@ async function ghAskChoose(given) {
         ghSoon(300); backToSettings(); toast("Loaded the records from GitHub"); renderNotice();
       } catch (x) { btn.disabled = false; formErr(x && x.code === "quota_exceeded" ? "Storage on this device is full." : "Couldn't load them. Try again."); }
     } }, "Load GitHub's records onto this phone"),
-    fresh ? confirmBtn("Replace GitHub's copy with this empty phone", () => useMine(theirs.files))
+    fresh ? confirmBtn("Replace GitHub's copy with this empty phone", () => useMine(theirs.files), "cloud")
       : h("button", { class: "btn wide primary", type: "button", id: "ghUseMine", onclick: async (e) => { const btn = e.currentTarget; btn.disabled = true; if (!(await useMine(theirs.files))) btn.disabled = false; } }, "Keep this phone's records")]);
 }
 async function ghAskVersions() {
@@ -2574,12 +2574,12 @@ function ghAskVersion(v, latest) {
       Gh.why = "Went back to the copy of " + (isFinite(v.at) ? C.dateLong(C.ymd(new Date(v.at))) : "an earlier day");
       await store.replaceAll(b.docs); await ensureDefaults();
       closeSheet(); toast("Records put back");
-    })]);
+    }, "clock")]);
 }
 function ghAskOff() {
   panel("Disconnect", () => [
     h("p", { class: "cap" }, "FinTrack forgets the access key and stops copying. The copy and its versions stay on GitHub as they are; delete the repository there if you want them gone."),
-    errLine(), confirmBtn("Disconnect from GitHub", async () => { clearTimeout(Gh.timer); ls.del("gh"); ls.del("ghState"); Gh.why = null; Gh.checked = false; backToSettings(); toast("Disconnected"); renderNotice(); })]);
+    errLine(), confirmBtn("Disconnect from GitHub", async () => { clearTimeout(Gh.timer); ls.del("gh"); ls.del("ghState"); Gh.why = null; Gh.checked = false; backToSettings(); toast("Disconnected"); renderNotice(); }, null)]);
 }
 
 // ----- monthly subscriptions -----
@@ -2650,7 +2650,7 @@ function askRec(rec) {
     edit ? h("p", { class: "cap", id: "rcInfo" }, "Running since " + C.monthLabel(rec.start) + (rec.end ? ", until " + C.monthLabel(rec.end) : "") + ". Changes apply to the expenses still to come.") : h("p", { class: "cap", id: "rcFirst", role: "status" }),
     errLine(),
     h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: () => saveRec(rec, f) }, edit ? "Save changes" : "Save subscription"),
-    edit && !(rec.end && rec.end <= stop) ? confirmBtn("Stop after " + C.monthName(stop), async () => { await store.set("recurring/" + rec.id, { ...recData(rec), end: stop }); backToSettings(); toast("Stops after " + C.monthName(stop)); }) : null,
+    edit && !(rec.end && rec.end <= stop) ? confirmBtn("Stop after " + C.monthName(stop), async () => { await store.set("recurring/" + rec.id, { ...recData(rec), end: stop }); backToSettings(); toast("Stops after " + C.monthName(stop)); }, null) : null,
     edit ? confirmBtn("Delete this subscription", async () => { await store.del("recurring/" + rec.id); backToSettings(); toast("Subscription deleted. Its expenses stay."); }) : null]);
   if (!edit) say();
 }
@@ -2950,14 +2950,15 @@ async function deleteTx() {
 const field = (label, control, help) => h("label", { class: "f" }, h("span", {}, label), control, help ? h("small", {}, help) : null);
 const numInput = (id, value, ph) => h("input", { id, class: "inp", type: "text", inputMode: "decimal", autocomplete: "off", placeholder: ph || "0", value: value == null ? "" : String(value) });
 const formErr = (msg) => { const e = $("fErr"); if (e) e.textContent = msg || ""; };
-function confirmBtn(label, fn) {
+// A button that acts on its second tap. `ic` names its icon: the bin unless given, none when null.
+function confirmBtn(label, fn, ic) {
   const text = h("span", {}, label);
   let armed = false;
   const b = h("button", { class: "btn wide danger", type: "button", onclick: async () => {
     if (!armed) { armed = true; text.textContent = "Tap again to confirm"; setTimeout(() => { if (armed) { armed = false; text.textContent = label; } }, 4000); return; }
     armed = false; b.disabled = true;
     try { if ((await fn()) === false) { b.disabled = false; text.textContent = label; } } catch (e) { b.disabled = false; text.textContent = label; saveFailed(e); }   // false: not done, the form says why
-  } }, icon("trash"), text);
+  } }, ic === null ? null : icon(ic || "trash"), text);
   return b;
 }
 async function submit(fn, okMsg, after) {
