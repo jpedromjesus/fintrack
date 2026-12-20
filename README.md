@@ -2,13 +2,19 @@
 
 A personal expense and debt tracker that runs in the browser and can be added to a phone's Home Screen.
 
-- Add an expense by typing an amount and tapping a type.
-- See the month by type and by day, month-on-month trends, and a debt countdown.
+- Add an expense by typing an amount and tapping a type; choose how it was paid.
+- Payment methods with cashback, cards and loans in a wallet, cash on hand, bank account balances, transfers between accounts.
+- Monthly subscriptions that are added on their day.
+- The month by type and by day, month-on-month trends, and a debt countdown.
 - Works without a connection once it has been opened.
 
 ## Privacy
 
-This repository holds only the app's code. Every record you enter is stored on your own device, in the browser's database, and is never sent anywhere. Use Settings, Backup to keep a copy.
+This repository holds only the app's code. Every record you enter is stored on your own device, in the browser's database.
+
+Nothing leaves the device unless you turn on "Copy on GitHub" in Settings. That copies your records to a private repository of your own, with an access key you type into the app. The key stays in the app's settings on your device. The app refuses a public repository.
+
+Settings also keeps restore points on the device and can write a backup file.
 
 ## Install on an iPhone
 
@@ -23,5 +29,4 @@ This repository holds only the app's code. Every record you enter is stored on y
 | `index.html` | The whole app: markup, styles and scripts |
 | `sw.js` | Keeps the app available offline |
 | `manifest.webmanifest`, `icons/` | Name and icon for the Home Screen |
-| `fonts/` | Barlow and Barlow Condensed, under the SIL Open Font License (see `fonts/LICENSE.txt`) |
 | `next/` | A preview of the next version. It runs on built-in demo records, stores nothing, and does not read the app's records |
