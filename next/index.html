@@ -442,6 +442,7 @@ td:last-child,th:last-child{text-align:right}
         </div>
         <p class="cap" id="rateCap"></p>
         <p class="err" id="rateErr" role="alert"></p>
+        <button class="btn wide" id="rateNow" type="button">Update now</button>
       </div>
       <div class="sec" id="recBox"></div>
       <div class="sec" id="ghBox"></div>
@@ -958,6 +959,32 @@ globalThis.Core = (() => {
     return { unit, n, cells, full };
   }
 
+  // ----- the euro rate from the rate service -----
+  // The service (Frankfurter, GET /v2/rate/EUR/SAR) answers {date, base, quote, rate}. Taken only when it is that pair, a sane
+  // number of riyals for one euro, and dated no later than the day after today (the service dates by UTC).
+  function cleanRate(j, todayUtc) {
+    if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+    if (String(j.base).toUpperCase() !== "EUR" || String(j.quote).toUpperCase() !== "SAR") return null;
+    const rate = typeof j.rate === "number" ? j.rate : NaN;
+    if (!(rate >= 2 && rate <= 10)) return null;
+    if (!isYmd(j.date) || (isYmd(todayUtc) && j.date > addDays(todayUtc, 1))) return null;
+    return { rate: Math.round(rate * 10000) / 10000, date: j.date };
+  }
+  // Whether a rate from the service replaces the saved one. A typed rate stays until the service has a later day, and so does a
+  // rate from the service (one rate a day, so the day's expenses share it). The built-in rate, or one saved before this rule,
+  // always gives way. Asked for by hand (force), any rate that differs replaces it.
+  function rateTakes(saved, got, force) {
+    if (!got || !(got.rate > 0) || !isYmd(got.date)) return false;
+    const s = saved && typeof saved === "object" ? saved : {};
+    const rate = Number(s.rate) > 0 ? Number(s.rate) : null, date = isYmd(s.rateDate) ? s.rateDate : null;
+    if (s.rateFrom === "auto" && rate === got.rate && date === got.date) return false;
+    if (force || !rate || !date) return true;
+    if (s.rateFrom === "typed" || s.rateFrom === "auto") return got.date > date;
+    return true;
+  }
+  // Whether asking the service can change anything: not while the saved rate, typed or fetched, is of today (UTC) or later.
+  const rateDue = (saved, todayUtc) => !(saved && (saved.rateFrom === "auto" || saved.rateFrom === "typed") && isYmd(saved.rateDate) && saved.rateDate >= todayUtc);
+
   // ----- rows read from an image by Claude -----
   function normCur(c) {
     const s = String(c == null ? "" : c).trim().toUpperCase();
@@ -984,15 +1011,16 @@ globalThis.Core = (() => {
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
     round2, convert, fmt, compact, niceScale, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
-    timeline, balanceAt, totalSeries, projection, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, normCur, cleanScan, isDup };
+    timeline, balanceAt, totalSeries, projection, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
 <script type="module">
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-20b";
-// Riyals per euro (mid-market) on the day this version was built. Used only on the very first start; Settings shows it with its date and changes it.
+const VERSION = "2026-12-20c";
+// Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
+// service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
 // The preview copy runs on made-up records held in memory, so it can be tried without touching real ones.
 const PREVIEW_DIR = /\/(next|preview)\/(index\.html)?$/.test(location.pathname);   // a preview copy published beside the app
@@ -3248,7 +3276,7 @@ function paintSettings() {
   $("backupCap").textContent = (ghConf() ? "A file you keep yourself, apart from the copy on GitHub. " : "Your records are stored on this device only. ") + (C.isYmd(lastBackup) ? "Last backup file: " + C.dateLong(lastBackup) + "." : "No backup file yet.");
   paintRecs(); ghPaint(true); paintPoints();
   $("verCap").textContent = "FinTrack " + VERSION + (DEMO ? ", preview with demo records." : ", running on its own.");
-  $("rateCap").textContent = (S.rateDate ? "Set on " + C.dateLong(S.rateDate) + ". " : S.rate ? "" : "Not set yet. ") + "Riyals for one euro. Each expense keeps the rate of the day it was added.";
+  paintRate();
   fill($("typeList"), S.typeEdit.map((t) => {
     const row = h("div", { class: "trow2" },
       h("button", { class: "badge", type: "button", "aria-label": "Change the icon of " + t.name, "aria-expanded": String(S.iconFor === t.id), onclick: () => { S.iconFor = S.iconFor === t.id ? null : t.id; paintSettings(); } }, icon(t.icon)),
@@ -3263,8 +3291,91 @@ async function saveRate() {
   if (!(v > 0) || v > 100) { err.textContent = "Enter how many riyals one euro buys, for example 4.05."; return; }
   if (S.dead) { err.textContent = "This copy can't save."; return; }
   err.textContent = "";
-  try { await store.set("meta/settings", { ...(store.get("meta/settings") || {}), rate: Math.round(v * 10000) / 10000, rateDate: todayStr() }); toast("Euro rate saved"); paintSettings(); } catch (e) { saveFailed(e); }
+  try { await store.set("meta/settings", { ...(store.get("meta/settings") || {}), rate: Math.round(v * 10000) / 10000, rateDate: todayStr(), rateFrom: "typed" }); toast("Euro rate saved"); paintSettings(); } catch (e) { saveFailed(e); }
 }
+
+// ---------- the euro rate, fetched by itself ----------
+// The day's rate comes from Frankfurter (api.frankfurter.dev), a free service of central bank reference rates that needs no key
+// and lets web pages read it. The riyal is pegged at 3.75 to the dollar, and the service uses that peg. FinTrack asks at start,
+// when it comes back to the front and when the connection returns: not again once today's rate is saved, and at most once an
+// hour after the service has answered. "Update now" asks at once. The request names only the two currencies.
+const RATE_URL = "https://api.frankfurter.dev/v2/rate/EUR/SAR";
+const Rate = { busy: false, at: 0 };
+function rateUrl() {
+  // A copy run on this computer asks only a local stand-in set by the tests; the real service is asked from the published address.
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    const t = ls.get("rateApi", null);
+    return typeof t === "string" && /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(t) ? t + "/v2/rate/EUR/SAR" : null;
+  }
+  return RATE_URL;
+}
+const utcToday = () => new Date().toISOString().slice(0, 10);
+async function rateFetch(url) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    let r, j;
+    try { r = await fetch(url, { signal: ctl.signal }); } catch { throw { code: "offline" }; }
+    if (!r.ok) throw { code: "http", status: r.status };
+    try { j = await r.json(); } catch (e) { throw { code: e && e.name === "SyntaxError" ? "bad" : "offline" }; }
+    const got = C.cleanRate(j, utcToday());
+    if (!got) throw { code: "bad" };
+    return got;
+  } finally { clearTimeout(timer); }
+}
+// force: asked for by hand. Answers { got, changed } once the service has answered, or null when there was no need to ask.
+async function rateUpdate(force) {
+  if (Rate.busy || S.dead || !store) return null;
+  const url = rateUrl();
+  if (!force) {
+    if (!url || !C.rateDue(store.get("meta/settings"), utcToday())) return null;
+    const last = DEMO ? Rate.at : Number(ls.get("rateAt", 0)) || 0, now = Date.now();
+    if (now >= last && now - last < 36e5) return null;
+  }
+  if (!url) throw { code: "offline" };
+  Rate.busy = true; paintRateBtn();
+  try {
+    let got;
+    try { got = await rateFetch(url); }
+    catch (e) { if (e.code !== "offline") { Rate.at = Date.now(); ls.set("rateAt", Rate.at); } throw e; }
+    Rate.at = Date.now(); ls.set("rateAt", Rate.at);
+    const saved = store.get("meta/settings") || {};
+    if (!C.rateTakes(saved, got, force)) return { got, changed: false };
+    await store.set("meta/settings", { ...saved, rate: got.rate, rateDate: got.date, rateFrom: "auto" });
+    return { got, changed: true };
+  } finally { Rate.busy = false; paintRateBtn(); }
+}
+function rateShown() {
+  if (S.sheet !== "set") return;
+  if (document.activeElement !== $("rateIn")) $("rateIn").value = S.rate ? String(S.rate) : "";
+  paintRate();
+}
+function rateAuto() { rateUpdate(false).then((res) => { if (res && res.changed) rateShown(); }).catch(() => {}); }
+async function rateNow() {
+  if (Rate.busy) return;
+  $("rateErr").textContent = "";
+  let res;
+  try { res = await rateUpdate(true); }
+  catch (e) {
+    if (e && e.code === "offline") toast("Couldn't reach the rate service. Check the connection and try again.");
+    else if (e && e.code === "http") toast("The rate service didn't answer (" + e.status + "). Try again later.");
+    else if (e && e.code === "bad") toast("The rate service sent no usable rate. The saved rate stays.");
+    else saveFailed(e);
+    return;
+  }
+  if (!res) return;
+  rateShown();
+  toast(res.changed ? "Euro rate updated: " + res.got.rate : "The euro rate is up to date: " + res.got.rate);
+}
+function paintRate() {
+  const st = (store && store.get("meta/settings")) || {}, day = S.rateDate ? C.dateLong(S.rateDate) : "";
+  const head = !S.rate ? "Not set yet. Riyals for one euro. It updates by itself when the app opens."
+    : st.rateFrom === "auto" ? "Rate of " + day + " from Frankfurter (central bank rates). Riyals for one euro. It updates by itself when the app opens."
+    : st.rateFrom === "typed" ? "Typed on " + day + ". Riyals for one euro. The next day's rate from Frankfurter replaces it."
+    : (day ? "Set on " + day + ". " : "") + "Riyals for one euro. It updates by itself when the app opens.";
+  $("rateCap").textContent = head + " Each expense keeps the rate of the day it was added.";
+  paintRateBtn();
+}
+function paintRateBtn() { const b = $("rateNow"); if (!b) return; b.disabled = Rate.busy || S.dead; b.textContent = Rate.busy ? "Updating\u2026" : "Update now"; }
 function addType() {
   const name = $("newType").value.trim(), err = $("typeErr");
   if (!name) { err.textContent = "Type a name first."; return; }
@@ -3428,6 +3539,7 @@ async function boot() {
   render();
   ghStart();
   postRecurring();
+  rateAuto();
 }
 
 // ---------- wiring ----------
@@ -3455,6 +3567,7 @@ $("saveTx").onclick = saveEdit;
 $("delTx").onclick = deleteTx;
 $("dispSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (!b) return; S.display = b.dataset.v === "EUR" ? "EUR" : "SAR"; ls.set("display", S.display); paintSettings(); invalidate(); });
 $("rateSave").onclick = saveRate;
+$("rateNow").onclick = rateNow;
 $("addType").onclick = addType;
 $("typesSave").onclick = saveTypes;
 $("backupBtn").onclick = backupNow;
@@ -3469,7 +3582,8 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("focusout", () => setTimeout(settle, 80));
 // iPhones only show the pressed look of a button when the page listens for touches.
 document.addEventListener("touchstart", () => {}, { passive: true });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) { invalidate(); postRecurring(); pointsDaily().catch(() => {}); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) { invalidate(); postRecurring(); pointsDaily().catch(() => {}); rateAuto(); } });
+addEventListener("online", () => { if (S.ready) rateAuto(); });
 let resizeT = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(invalidate, 120); });
 boot();
