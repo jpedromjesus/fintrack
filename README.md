@@ -6,6 +6,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - Payment methods with cashback, cards and loans in a wallet, cash on hand, bank account balances, transfers between accounts.
 - Monthly subscriptions that are added on their day.
 - The euro rate updates by itself once a day, with an Update now button in Settings.
+- Spending and balances also show the other currency, small and in brackets; transfers, withdrawals and payments do not.
 - The month by type and by day, month-on-month trends, and a debt countdown.
 - Works without a connection once it has been opened.
 
