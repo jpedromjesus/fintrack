@@ -452,7 +452,6 @@ td:last-child,th:last-child{text-align:right}
         <p class="err" id="rateErr" role="alert"></p>
         <button class="btn wide" id="rateNow" type="button">Update now</button>
       </div>
-      <div class="sec" id="recBox"></div>
       <div class="sec" id="ghBox"></div>
       <div class="sec" id="backupBox">
         <h3>Backup file</h3>
@@ -1032,7 +1031,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-21a";
+const VERSION = "2026-12-21b";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1634,7 +1633,8 @@ function renderList() {
   let total = 0, skipped = 0, totalO = 0, skippedO = 0;
   for (const t of rows) { const v = C.txValue(t, cur, S.rate); if (v == null) skipped++; else total += v; const o = C.txValue(t, otherCur(cur), S.rate); if (o == null) skippedO++; else totalO += o; }
   const scope = (S.listType === "all" ? "" : typeOf(S.listType).name + " ") + (rows.length === 1 ? "expense" : "expenses");
-  const out = [h("div", { class: "chips", id: "lChips" }, mChip, chip("all", allName), S.types.filter((t) => present.has(t.id) || t.id === S.listType).map((t) => chip(t.id, t.name))),
+  // monthly subscriptions sit here, with the expenses they add: one row that opens their list
+  const out = [S.dead ? null : recEntry(), h("div", { class: "chips", id: "lChips" }, mChip, chip("all", allName), S.types.filter((t) => present.has(t.id) || t.id === S.listType).map((t) => chip(t.id, t.name))),
     h("p", { class: "cap", id: "lSum", style: "margin:0 2px" }, rows.length ? rows.length + " " + scope + ", " + C.fmt(total, cur) + (skipped ? " (" + skipped + " not converted)" : "") : "No " + scope + " in " + C.monthLabel(key) + ".",
       rows.length && !skipped && !skippedO ? [" ", altSpan(totalO, otherCur(cur))] : null)];
   let last = null, group = null;
@@ -2208,9 +2208,11 @@ function detail(a) {
 // ---------- keeping the records safe: restore points, the copy on GitHub, monthly subscriptions ----------
 
 // A one-off form in the form sheet. `build` returns its content; a message goes in the element with id "fErr".
-// Opened from Settings (or from another such form that was), its close button leads back there.
-function panel(title, build) {
-  const from = S.sheet === "set" || (S.sheet === "form" && S.form && S.form.from === "set") ? "set" : null;
+// Opened from Settings (or from another such form that was), its close button leads back there; opened from the
+// list of monthly subscriptions, back to that list. A caller that knows better passes `from` itself.
+function panel(title, build, from) {
+  if (from === undefined) from = S.sheet === "set" || (S.sheet === "form" && S.form && S.form.from === "set") ? "set"
+    : S.sheet === "form" && S.form && (S.form.recs || S.form.from === "recs") ? "recs" : null;
   S.form = { mode: "panel", from };
   $("formTitle").textContent = title;
   const body = $("formBody");
@@ -2744,13 +2746,21 @@ async function postRecurring(quiet) {
   recBusy = true;
   try { await store.batch(changes); if (!quiet) toast(n === 1 ? "Added " + names[0] : "Added " + n + " subscription expenses"); } catch (e) { console.error(e); } finally { recBusy = false; }
 }
-function paintRecs() {
-  const box = $("recBox");
-  if (!box) return;
-  box.hidden = S.dead;
+// The row at the top of the Expenses tab that opens the subscriptions: how many run this month and what they add up to.
+function recEntry() {
+  const key = C.monthKey(todayStr()), cur = S.display, tot = C.recurringTotal(S.recs, key, cur, S.rate), active = tot.n + tot.missing;
+  const totO = C.recurringTotal(S.recs, key, otherCur(cur), S.rate);
+  const sub = !S.recs.length ? "None yet" : active ? "Monthly, " + active + " active" : "None active this month";
+  return h("div", { class: "group" }, h("button", { class: "row", type: "button", id: "lRecs", onclick: () => openRecs() },
+    h("span", { class: "badge" }, icon("repeat")),
+    h("span", { class: "nm" }, h("span", { class: "t1" }, "Subscriptions"), h("span", { class: "t2" }, h("span", {}, sub))),
+    active && !tot.missing ? h("span", { class: "amt" }, C.fmt(tot.sum, cur), totO.missing ? null : altSpan(totO.sum, otherCur(cur))) : null));
+}
+// The list of subscriptions, in the form sheet. Its close button closes the sheet; a subscription's form leads back here.
+function openRecs() { panel("Monthly subscriptions", recBody, null); S.form.recs = true; }
+function recBody() {
   const key = C.monthKey(todayStr()), tot = C.recurringTotal(S.recs, key, S.display, S.rate);
-  fill(box, h("h3", {}, "Monthly subscriptions"),
-    h("p", { class: "cap", id: "recCap" }, S.recs.length ? (tot.n ? C.fmt(tot.sum, S.display) + " a month" + (tot.missing ? ", without " + tot.missing + " in another currency (set the euro rate)" : "") + ". " : "") + "FinTrack adds each one as an expense on its day."
+  return [h("p", { class: "cap", id: "recCap" }, S.recs.length ? (tot.n ? C.fmt(tot.sum, S.display) + " a month" + (tot.missing ? ", without " + tot.missing + " in another currency (set the euro rate)" : "") + ". " : "") + "FinTrack adds each one as an expense on its day."
       : "Things charged every month, such as a streaming plan. FinTrack adds each one as an expense on its day."),
     S.recs.length ? h("div", { class: "group", id: "recList" }, S.recs.map((r) => {
       const m = methodOf(r.method), ended = r.end && r.end < key, bits = ["Day " + r.day, m ? m.name : null, ended ? "ended " + C.monthLabel(r.end) : r.end ? "until " + C.monthLabel(r.end) : r.start > key ? "from " + C.monthLabel(r.start) : null].filter(Boolean);
@@ -2759,7 +2769,7 @@ function paintRecs() {
         h("span", { class: "nm" }, h("span", { class: "t1" }, r.name), h("span", { class: "t2" }, h("span", {}, bits.join(", ")))),
         h("span", { class: "amt" }, C.fmt(r.amount, r.currency), altFrom(r.amount, r.currency)));
     })) : null,
-    h("button", { class: "btn wide", type: "button", id: "recAdd", onclick: () => askRec(null) }, "Add a subscription"));
+    h("button", { class: "btn primary wide", type: "button", id: "recAdd", onclick: () => askRec(null) }, "Add a subscription")];
 }
 function askRec(rec) {
   const today = todayStr(), key = C.monthKey(today), edit = !!rec, stop = edit && key < rec.start ? rec.start : key;   // one that has not started yet runs its first month
@@ -2787,8 +2797,8 @@ function askRec(rec) {
     edit ? h("p", { class: "cap", id: "rcInfo" }, "Running since " + C.monthLabel(rec.start) + (rec.end ? ", until " + C.monthLabel(rec.end) : "") + ". Changes apply to the expenses still to come.") : h("p", { class: "cap", id: "rcFirst", role: "status" }),
     errLine(),
     h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: () => saveRec(rec, f) }, edit ? "Save changes" : "Save subscription"),
-    edit && !(rec.end && rec.end <= stop) ? confirmBtn("Stop after " + C.monthName(stop), async () => { await store.set("recurring/" + rec.id, { ...recData(rec), end: stop }); backToSettings(); toast("Stops after " + C.monthName(stop)); }, null) : null,
-    edit ? confirmBtn("Delete this subscription", async () => { await store.del("recurring/" + rec.id); backToSettings(); toast("Subscription deleted. Its expenses stay."); }) : null]);
+    edit && !(rec.end && rec.end <= stop) ? confirmBtn("Stop after " + C.monthName(stop), async () => { await store.set("recurring/" + rec.id, { ...recData(rec), end: stop }); openRecs(); toast("Stops after " + C.monthName(stop)); }, null) : null,
+    edit ? confirmBtn("Delete this subscription", async () => { await store.del("recurring/" + rec.id); openRecs(); toast("Subscription deleted. Its expenses stay."); }) : null]);
   if (!edit) say();
 }
 function saveRec(rec, f) {
@@ -2798,7 +2808,7 @@ function saveRec(rec, f) {
   if (!/^\d{1,2}$/.test($("rcDay").value.trim()) || !(day >= 1 && day <= 31)) return formErr("Enter the day of the month, from 1 to 31.");
   const data = edit ? { ...recData(rec), name: name.slice(0, 40), amount: C.round2(amount), currency: f.cur, day, type: f.type, method: f.method }
     : { name: name.slice(0, 40), amount: C.round2(amount), currency: f.cur, day, type: f.type, method: f.method, start: f.start === "next" ? C.addMonths(key, 1) : key, end: null, last: null, createdAt: Date.now() };
-  submit(async () => { await store.set("recurring/" + (edit ? rec.id : store.id()), data); }, "", () => { backToSettings(); toast(edit ? "Saved changes" : "Subscription saved"); postRecurring(); });
+  submit(async () => { await store.set("recurring/" + (edit ? rec.id : store.id()), data); }, "", () => { openRecs(); toast(edit ? "Saved changes" : "Subscription saved"); postRecurring(); });
 }
 // ---------- sheets ----------
 let lastFocus = null;
@@ -3383,7 +3393,7 @@ function paintSettings() {
   const lastBackup = ls.get("backupAt", null);
   $("backupBox").hidden = DEMO || S.dead;
   $("backupCap").textContent = (ghConf() ? "A file you keep yourself, apart from the copy on GitHub. " : "Your records are stored on this device only. ") + (C.isYmd(lastBackup) ? "Last backup file: " + C.dateLong(lastBackup) + "." : "No backup file yet.");
-  paintRecs(); ghPaint(true); paintPoints();
+  ghPaint(true); paintPoints();
   $("verCap").textContent = "FinTrack " + VERSION + (DEMO ? ", preview with demo records." : ", running on its own.");
   paintRate();
   fill($("typeList"), S.typeEdit.map((t) => {
@@ -3661,7 +3671,11 @@ $("openSet").onclick = openSettings;
 $("wAdd").onclick = () => openForm("acct");
 $("wDone").onclick = () => clearSel();
 $("scrim").onclick = () => closeSheet();
-for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => { if (S.sheet === "form" && S.form && S.form.from === "set") backToSettings(); else closeSheet(); });
+for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => {
+  if (S.sheet === "form" && S.form && S.form.from === "set") backToSettings();
+  else if (S.sheet === "form" && S.form && S.form.from === "recs") openRecs();
+  else closeSheet();
+});
 for (const z of document.querySelectorAll("[data-grab]")) wireGrab(z);
 $("keys").addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) press(b.dataset.k); });
 $("addCur").onclick = () => { const d = S.draft; d.cur = d.cur === "EUR" ? "SAR" : "EUR"; paintAmount(); paintCb(); };
