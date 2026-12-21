@@ -822,7 +822,7 @@ globalThis.Core = (() => {
     return { points, balance: bal, paid: round2(paid), charged: round2(charged) };
   }
   // What was spent on a credit card since its balance was first entered, in the card's own currency. Each purchase adds to
-  // what is owed less the cashback it earns, because the bank credits cashback onto the card itself (Pedro, 21 December 2026).
+  // what is owed less the cashback it earns, because the bank credits cashback onto the card itself (decided 21 December 2026).
   // With a monthly cap, purchases earn in date order until the cap is used up, so a month never takes off more than the cap.
   // `amount` is what the purchase adds to the balance, `gross` what it cost, `cb` the cashback taken off.
   function cardCharges(txs, m, rate) {
