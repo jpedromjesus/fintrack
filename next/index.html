@@ -808,7 +808,7 @@ globalThis.Core = (() => {
     for (const e of list) {
       const prev = bal;
       let interest = null;
-      if (e.kind === "charge") { charged += e.amount; bal = prev + e.amount; }
+      if (e.kind === "charge") { charged += e.gross != null ? e.gross : e.amount; bal = prev + e.amount; }
       else if (UP.has(e.kind)) bal = prev + e.amount;
       else if (DOWN.has(e.kind)) bal = prev - e.amount;
       else if (e.kind === "payment") {
@@ -821,15 +821,21 @@ globalThis.Core = (() => {
     }
     return { points, balance: bal, paid: round2(paid), charged: round2(charged) };
   }
-  // What was spent on a credit card since its balance was first entered, in the card's own currency.
+  // What was spent on a credit card since its balance was first entered, in the card's own currency. Each purchase adds to
+  // what is owed less the cashback it earns, because the bank credits cashback onto the card itself (Pedro, 21 December 2026).
+  // With a monthly cap, purchases earn in date order until the cap is used up, so a month never takes off more than the cap.
+  // `amount` is what the purchase adds to the balance, `gross` what it cost, `cb` the cashback taken off.
   function cardCharges(txs, m, rate) {
-    const list = [];
+    const list = [], capLeft = new Map();
     let skipped = 0;
-    for (const t of txs) {
-      if (t.method !== m.id || t.date < m.startDate || (t.date === m.startDate && t.createdAt < m.createdAt)) continue;
+    const mine = txs.filter((t) => t.method === m.id && !(t.date < m.startDate || (t.date === m.startDate && t.createdAt < m.createdAt)))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
+    for (const t of mine) {
       const v = convert(t.amount, t.currency, m.currency, t.rate || rate);
       if (v == null) { skipped++; continue; }
-      list.push({ id: t.id, kind: "charge", date: t.date, amount: round2(v), createdAt: t.createdAt });
+      let cb = Math.min(Math.max(0, txCashback(t, m, rate)), v);
+      if (cb > 0 && m.cbCap != null) { const k = monthKey(t.date), left = capLeft.has(k) ? capLeft.get(k) : m.cbCap; cb = Math.max(0, Math.min(cb, left)); capLeft.set(k, round2(left - cb)); }
+      list.push({ id: t.id, kind: "charge", date: t.date, amount: round2(v - cb), gross: round2(v), cb: round2(cb), createdAt: t.createdAt });
     }
     return { list, skipped };
   }
@@ -1026,7 +1032,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-20e";
+const VERSION = "2026-12-21a";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -2158,12 +2164,13 @@ function detail(a) {
     if (cash) { const dr = held ? monthFlow(a.tl, key, drawn) : { sum: 0, n: 0 }; cells.push(kv("Withdrawn in " + mon, C.fmt(dr.sum, cur, true), dr.n ? dr.n + (dr.n === 1 ? " withdrawal" : " withdrawals") : "No withdrawal logged", "kDrawn")); }
     if (bank) { const mv = movedOutOf(m, key); cells.push(kv("Moved out in " + mon, C.fmt(mv.sum, cur, true), mv.n ? "Transfers, withdrawals, payments" : "Nothing moved out", "bMoved")); }
     if (rates.length) {
-      cells.push(kv("Cashback in " + mon, C.fmt(a.cb ? a.cb.earned : 0, cur), a.cb && a.cb.capped ? "Monthly cap reached" : rates.map((r) => r + "%").join(" or ") + (m.cbCap ? ", up to " + C.fmt(m.cbCap, cur, true) + " a month" : ""), "cCb"));
+      cells.push(kv("Cashback in " + mon, C.fmt(a.cb ? a.cb.earned : 0, cur), a.cb && a.cb.capped ? "Monthly cap reached" : credit && a.cb && a.cb.earned > 0.004 ? "taken off the balance" : rates.map((r) => r + "%").join(" or ") + (m.cbCap ? ", up to " + C.fmt(m.cbCap, cur, true) + " a month" : ""), "cCb"));
       cells.push(kv("Cashback in " + key.slice(0, 4), C.fmt(year, cur), "so far this year", "cCbYear"));
     }
     const skipNote = (what) => (a.skipped ? h("p", { class: "note" }, a.skipped + (a.skipped === 1 ? " " + what + " in another currency is" : " " + what + "s in another currency are") + " not counted. Set the euro rate in Settings.") : null);
     out.push(h("div", { class: "plate", style: "margin-top:14px" },
-      credit ? [h("p", { class: "lab" }, "Owed today"), h("p", { class: "hero", id: "cOwed" }, C.fmt(a.tl.balance, cur, true)), a.skipped ? null : heroAlt(altFrom(a.tl.balance, cur, true, "cOwedAlt")), skipNote("expense")] : [
+      credit ? [h("p", { class: "lab" }, "Owed today"), h("p", { class: "hero", id: "cOwed" }, C.fmt(a.tl.balance, cur, true)), a.skipped ? null : heroAlt(altFrom(a.tl.balance, cur, true, "cOwedAlt")), skipNote("expense"),
+        h("p", { class: "cap", style: "margin-top:6px", id: "cHow" }, rates.length ? "Purchases add to it less the cashback they earn, which the bank credits to the card. Payments come off it." : "Purchases add to it. Payments come off it.")] : [
         h("p", { class: "lab" }, cash ? "Cash on hand" : "Balance"),
         held ? h("p", { class: "hero", id: cash ? "kHand" : "bBal" }, C.fmt(a.tl.balance, cur, true)) : h("p", { class: "hero", id: cash ? "kHand" : "bBal", style: "font-size:30px;color:var(--ink3)" }, "Not set yet"),
         held && !a.skipped ? heroAlt(altFrom(a.tl.balance, cur, true, cash ? "kHandAlt" : "bBalAlt")) : null,
