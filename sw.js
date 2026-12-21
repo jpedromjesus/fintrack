@@ -1,6 +1,6 @@
 /* FinTrack service worker: keeps the app on the device so it opens without a connection.
    The page itself is fetched fresh when there is a connection, so updates arrive on the next launch. */
-const VERSION = "fintrack-2026-12-21a";
+const VERSION = "fintrack-2026-12-21b";
 const SHELL = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

@@ -5,7 +5,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - Add an expense by typing an amount and tapping a type; choose how it was paid.
 - Payment methods with cashback, cards and loans in a wallet, cash on hand, bank account balances, transfers between accounts.
 - On a credit card, each purchase adds its cost less the cashback it earns; a statement balance typed in still replaces the figure.
-- Monthly subscriptions that are added on their day.
+- Monthly subscriptions, kept in the Expenses tab, that are added on their day.
 - The euro rate updates by itself once a day, with an Update now button in Settings.
 - Spending and balances also show the other currency, small and in brackets; transfers, withdrawals and payments do not.
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
