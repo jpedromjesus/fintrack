@@ -808,7 +808,7 @@ globalThis.Core = (() => {
     for (const e of list) {
       const prev = bal;
       let interest = null;
-      if (e.kind === "charge") { charged += e.amount; bal = prev + e.amount; }
+      if (e.kind === "charge") { charged += e.gross != null ? e.gross : e.amount; bal = prev + e.amount; }
       else if (UP.has(e.kind)) bal = prev + e.amount;
       else if (DOWN.has(e.kind)) bal = prev - e.amount;
       else if (e.kind === "payment") {
@@ -821,15 +821,21 @@ globalThis.Core = (() => {
     }
     return { points, balance: bal, paid: round2(paid), charged: round2(charged) };
   }
-  // What was spent on a credit card since its balance was first entered, in the card's own currency.
+  // What was spent on a credit card since its balance was first entered, in the card's own currency. Each purchase adds to
+  // what is owed less the cashback it earns, because the bank credits cashback onto the card itself (decided 21 December 2026).
+  // With a monthly cap, purchases earn in date order until the cap is used up, so a month never takes off more than the cap.
+  // `amount` is what the purchase adds to the balance, `gross` what it cost, `cb` the cashback taken off.
   function cardCharges(txs, m, rate) {
-    const list = [];
+    const list = [], capLeft = new Map();
     let skipped = 0;
-    for (const t of txs) {
-      if (t.method !== m.id || t.date < m.startDate || (t.date === m.startDate && t.createdAt < m.createdAt)) continue;
+    const mine = txs.filter((t) => t.method === m.id && !(t.date < m.startDate || (t.date === m.startDate && t.createdAt < m.createdAt)))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
+    for (const t of mine) {
       const v = convert(t.amount, t.currency, m.currency, t.rate || rate);
       if (v == null) { skipped++; continue; }
-      list.push({ id: t.id, kind: "charge", date: t.date, amount: round2(v), createdAt: t.createdAt });
+      let cb = Math.min(Math.max(0, txCashback(t, m, rate)), v);
+      if (cb > 0 && m.cbCap != null) { const k = monthKey(t.date), left = capLeft.has(k) ? capLeft.get(k) : m.cbCap; cb = Math.max(0, Math.min(cb, left)); capLeft.set(k, round2(left - cb)); }
+      list.push({ id: t.id, kind: "charge", date: t.date, amount: round2(v - cb), gross: round2(v), cb: round2(cb), createdAt: t.createdAt });
     }
     return { list, skipped };
   }
@@ -1026,7 +1032,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-20d";
+const VERSION = "2026-12-21a";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1232,7 +1238,7 @@ const S = {
   tab: "month", month: C.monthKey(todayStr()), display: ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR",
   txs: [], methods: [], mmap: new Map(), debts: [], entries: [], moves: [], pays: [], recs: [], rate: null, rateDate: null,
   types: C.DEFAULT_TYPES, typeIds: new Set(C.DEFAULT_TYPES.map((t) => t.id)),
-  listType: "all", listMethod: "all", trendType: "all", daySel: null,
+  listType: "all", listMethod: "all", trendType: "all", daySel: null, trendView: "months", year: +todayStr().slice(0, 4),
   sheet: null, draft: null, form: null, typeEdit: null, iconFor: null, flash: null, delArmed: false, pendingRestore: null,
   dead: false, install: false, ready: false,
 };
@@ -1379,12 +1385,20 @@ const altSpan = (v, cur, whole, id) => (v == null || !isFinite(v) ? null : h("sp
 const altFrom = (v, from, whole, id) => altSpan(C.convert(v, from, otherCur(from), S.rate), otherCur(from), whole, id);
 const heroAlt = (span) => (span ? h("p", { class: "hero-alt" }, span) : null);
 
+const thisYear = () => +todayStr().slice(0, 4);
+// the year of the first expense, the furthest back the Year view goes
+const firstYear = () => { const f = firstDate(); return f ? Math.min(+f.slice(0, 4), thisYear()) : thisYear(); };
+
 function render() {
-  const monthly = S.tab === "month" || S.tab === "list";
+  const monthly = S.tab === "month" || S.tab === "list", yearly = S.tab === "trends" && S.trendView === "year" && S.txs.length > 0;
+  if (yearly) S.year = Math.max(firstYear(), Math.min(thisYear(), S.year));
   $("title").textContent = monthly ? C.monthName(S.month) : S.tab === "trends" ? "Trends" : "Wallet";
-  $("titleSub").textContent = monthly ? S.month.slice(0, 4) : "";
-  $("prevM").hidden = $("nextM").hidden = !monthly;
-  $("nextM").disabled = S.month >= C.monthKey(todayStr());
+  $("titleSub").textContent = monthly ? S.month.slice(0, 4) : yearly ? String(S.year) : "";
+  $("prevM").hidden = $("nextM").hidden = !monthly && !yearly;
+  $("prevM").setAttribute("aria-label", yearly ? "Previous year" : "Previous month");
+  $("nextM").setAttribute("aria-label", yearly ? "Next year" : "Next month");
+  $("prevM").disabled = yearly && S.year <= firstYear();
+  $("nextM").disabled = yearly ? S.year >= thisYear() : S.month >= C.monthKey(todayStr());
   $("openSet").hidden = S.tab === "wallet";
   $("wAdd").hidden = S.tab !== "wallet" || !!W.sel;
   $("wDone").hidden = S.tab !== "wallet" || !W.sel;
@@ -1637,9 +1651,14 @@ function renderList() {
   fill($("v-list"), out);
 }
 
+// Months: the last 6 to 12 months, month by month. Year: one calendar year, picked with the arrows in the header.
+const trendSeg = () => h("div", { class: "seg", id: "tSeg", role: "group", "aria-label": "Show trends by" },
+  [["months", "Months"], ["year", "Year"]].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(S.trendView === v), onclick: () => { if (S.trendView !== v) { S.trendView = v; invalidate(); } } }, t)));
+
 function renderTrends() {
   const today = todayStr(), curKey = C.monthKey(today), txs = S.txs, cur = S.display, day = +today.slice(8, 10);
   if (!txs.length) { fill($("v-trends"), h("div", { class: "empty", id: "tEmpty" }, h("p", {}, "Trends appear once there are expenses to compare."), h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense"))); return; }
+  if (S.trendView === "year") { renderYear(); return; }
   let first = curKey;
   for (const t of txs) { const k = C.monthKey(t.date); if (k < first) first = k; }
   const n = Math.max(6, Math.min(12, C.monthsBetween(first, curKey) + 1));
@@ -1669,7 +1688,7 @@ function renderTrends() {
   if (!isAll) legend.push(h("span", {}, h("i", { class: "sw" }), tName), h("span", {}, h("i", { class: "sw m" }), "All spending"));
   legend.push(h("span", {}, h("i", { class: "sw s" }), "Month recorded only in part"));
   const stat = (k, v, c, a) => h("div", { class: "stat" }, h("p", { class: "k" }, k), h("p", { class: "v" }, v), altOk && a != null ? h("p", { class: "stat-alt" }, altSpan(a, other, true)) : null, h("p", { class: "c" }, c));
-  fill($("v-trends"),
+  fill($("v-trends"), trendSeg(),
     h("div", { class: "chips", id: "tChips" }, chip("all", "All types"), S.types.filter((t) => seen.has(t.id) || t.id === type).map((t) => chip(t.id, t.name))),
     h("div", { class: "plate" }, h("p", { class: "lab" }, isAll ? "Spending per month" : tName + " per month"), h("div", { class: "read", style: "margin-top:6px" }, readL, readR), chart,
       h("div", { class: "legend", id: "tLegend" }, legend),
@@ -1683,6 +1702,66 @@ function renderTrends() {
     soft, ref: avg != null && full.length >= 2 && avg > 0 ? { value: avg, name: "Average", label: C.fmt(avg, cur, true) } : null,
     label: (isAll ? "Spending" : tName) + " per month over the last " + n + " months. Use the arrow keys to read each month.",
     aria: (i) => monthText(i) + ": " + valueText(i), onSel: readout,
+  });
+}
+
+// One calendar year: the total, the average a month, the twelve months as bars, and each type with its share of the year.
+// Every figure also in the other currency, each expense at its own day's rate (the same rule as the month).
+function renderYear() {
+  const today = todayStr(), curKey = C.monthKey(today), y = S.year, isCur = y === thisYear(), cur = S.display, other = otherCur(cur);
+  const keys = Array.from({ length: 12 }, (_, i) => y + "-" + C.pad(i + 1));
+  const sums = keys.map((k) => C.summarize(S.txs, k, cur, S.rate, 0, norm)), sumsO = keys.map((k) => C.summarize(S.txs, k, other, S.rate, 0, norm));
+  const add = (list, f) => list.reduce((a, s) => a + f(s), 0);
+  const total = add(sums, (s) => s.total), totalO = add(sumsO, (s) => s.total), count = add(sums, (s) => s.count), skipped = add(sums, (s) => s.skipped);
+  const altOk = !skipped && !add(sumsO, (s) => s.skipped);
+  const byType = new Map(), byTypeO = new Map();
+  for (const s of sums) for (const [id, v] of s.byType) byType.set(id, (byType.get(id) || 0) + v);
+  for (const s of sumsO) for (const [id, v] of s.byType) byTypeO.set(id, (byTypeO.get(id) || 0) + v);
+  // the average counts months that are over and were recorded from their start
+  const full = keys.map((k, i) => (k < curKey && fullMonth(k) ? i : -1)).filter((i) => i >= 0);
+  const avg = full.length && count ? add(full, (i) => sums[i].total) / full.length : null, avgO = full.length && count ? add(full, (i) => sumsO[i].total) / full.length : null;
+  const f0 = firstDate(), firstKey = f0 ? C.monthKey(f0) : null, part = (k) => k === curKey || (k === firstKey && !fullMonth(k));
+  const soft = new Set(keys.map((k, i) => (part(k) ? i : -1)).filter((i) => i >= 0));
+  const monthText = (i) => C.monthLabel(keys[i]) + (keys[i] === curKey ? " so far" : part(keys[i]) ? ", from day " + +f0.slice(8, 10) : "");
+  const readL = h("span", { id: "yReadL" }), readR = h("b", { id: "yReadR" });
+  const readout = (i) => {
+    if (i == null) {
+      readL.textContent = isCur ? "Average a month so far" : "Average a month";
+      readR.replaceChildren(...(avg == null ? ["\u2013"] : [C.fmt(avg, cur, true), altOk ? " " : "", altOk ? altSpan(avgO, other, true) : ""]));
+    } else {
+      readL.textContent = monthText(i);
+      readR.replaceChildren(...(keys[i] > curKey ? ["Not yet"] : [C.fmt(sums[i].total, cur, true), altOk && sums[i].count ? " " : "", altOk && sums[i].count ? altSpan(sumsO[i].total, other, true) : ""]));
+    }
+  };
+  readout(null);
+  const hero = h("p", { class: "hero", id: "yTotal" });
+  fitHero(hero, C.fmt(total, cur, true));
+  const chart = h("div", { class: "chart", id: "yChart" });
+  const done = keys.map((k, i) => (k <= curKey ? [monthText(i), C.fmt(sums[i].total, cur)] : null)).filter(Boolean);
+  const types = [...byType.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), max = types.length ? types[0][1] : 0;
+  const share = (v) => { const p = (v / total) * 100; return p > 0 && p < 1 ? "Under 1%" : Math.round(p) + "%"; };
+  fill($("v-trends"), trendSeg(),
+    h("div", { class: "plate" }, h("p", { class: "lab" }, "Spent in " + y + (isCur ? " so far" : "")), hero,
+      altOk && count > 0 ? heroAlt(altSpan(totalO, other, true, "yTotalAlt")) : null,
+      skipped ? h("p", { class: "note", id: "ySkip" }, skipped + (skipped === 1 ? " expense in another currency is" : " expenses in another currency are") + " left out of this total. Set the euro rate in Settings.") : null,
+      h("div", { class: "read", style: "margin-top:10px" }, readL, readR), chart,
+      soft.size ? h("div", { class: "legend", id: "yLegend" }, h("span", {}, h("i", { class: "sw s" }), "Month recorded only in part")) : null,
+      h("details", { class: "tbl" }, h("summary", {}, "Show months as a table"), h("div", { id: "yTbl" }, table(["Month", "Spent"], done)))),
+    count === 0 ? h("div", { class: "empty", id: "yEmpty" }, h("p", {}, "No expenses in " + y + (isCur ? " yet." : ".")))
+      : [section("By type"), h("p", { class: "cap", style: "margin:-8px 2px 0" }, "Tap a type to see it month by month."),
+        h("div", { class: "group", id: "yTypes" }, types.map(([id, v]) => {
+          const t = typeOf(id);
+          return h("button", { class: "row", type: "button", onclick: () => { S.trendType = id; S.trendView = "months"; invalidate(); } },
+            h("span", { class: "badge" }, icon(t.icon)),
+            h("span", { class: "nm" }, h("span", { class: "t1" }, t.name), h("span", { class: "t2" }, h("span", {}, share(v) + " of the year"))),
+            h("span", { class: "amt" }, C.fmt(v, cur, true), altOk ? altSpan(byTypeO.get(id) || 0, other, true) : null),
+            h("span", { class: "bar", style: "width:" + (max > 0 ? Math.max(1, (v / max) * 100) : 0) + "%" }));
+        }))]);
+  drawBars(chart, {
+    values: sums.map((s) => s.total), labels: keys.map((k, i) => (i % 2 ? "" : C.monthShort(k))), sel: null, height: 170, ticks: 3, soft,
+    ref: avg != null && full.length >= 2 && avg > 0 ? { value: avg, name: "Average", label: C.fmt(avg, cur, true) } : null,
+    label: "Spending per month in " + y + ". Use the arrow keys to read each month.",
+    aria: (i) => monthText(i) + ": " + (keys[i] > curKey ? "not yet" : C.fmt(sums[i].total, cur, true)), onSel: readout,
   });
 }
 
@@ -2085,12 +2164,13 @@ function detail(a) {
     if (cash) { const dr = held ? monthFlow(a.tl, key, drawn) : { sum: 0, n: 0 }; cells.push(kv("Withdrawn in " + mon, C.fmt(dr.sum, cur, true), dr.n ? dr.n + (dr.n === 1 ? " withdrawal" : " withdrawals") : "No withdrawal logged", "kDrawn")); }
     if (bank) { const mv = movedOutOf(m, key); cells.push(kv("Moved out in " + mon, C.fmt(mv.sum, cur, true), mv.n ? "Transfers, withdrawals, payments" : "Nothing moved out", "bMoved")); }
     if (rates.length) {
-      cells.push(kv("Cashback in " + mon, C.fmt(a.cb ? a.cb.earned : 0, cur), a.cb && a.cb.capped ? "Monthly cap reached" : rates.map((r) => r + "%").join(" or ") + (m.cbCap ? ", up to " + C.fmt(m.cbCap, cur, true) + " a month" : ""), "cCb"));
+      cells.push(kv("Cashback in " + mon, C.fmt(a.cb ? a.cb.earned : 0, cur), a.cb && a.cb.capped ? "Monthly cap reached" : credit && a.cb && a.cb.earned > 0.004 ? "taken off the balance" : rates.map((r) => r + "%").join(" or ") + (m.cbCap ? ", up to " + C.fmt(m.cbCap, cur, true) + " a month" : ""), "cCb"));
       cells.push(kv("Cashback in " + key.slice(0, 4), C.fmt(year, cur), "so far this year", "cCbYear"));
     }
     const skipNote = (what) => (a.skipped ? h("p", { class: "note" }, a.skipped + (a.skipped === 1 ? " " + what + " in another currency is" : " " + what + "s in another currency are") + " not counted. Set the euro rate in Settings.") : null);
     out.push(h("div", { class: "plate", style: "margin-top:14px" },
-      credit ? [h("p", { class: "lab" }, "Owed today"), h("p", { class: "hero", id: "cOwed" }, C.fmt(a.tl.balance, cur, true)), a.skipped ? null : heroAlt(altFrom(a.tl.balance, cur, true, "cOwedAlt")), skipNote("expense")] : [
+      credit ? [h("p", { class: "lab" }, "Owed today"), h("p", { class: "hero", id: "cOwed" }, C.fmt(a.tl.balance, cur, true)), a.skipped ? null : heroAlt(altFrom(a.tl.balance, cur, true, "cOwedAlt")), skipNote("expense"),
+        h("p", { class: "cap", style: "margin-top:6px", id: "cHow" }, rates.length ? "Purchases add to it less the cashback they earn, which the bank credits to the card. Payments come off it." : "Purchases add to it. Payments come off it.")] : [
         h("p", { class: "lab" }, cash ? "Cash on hand" : "Balance"),
         held ? h("p", { class: "hero", id: cash ? "kHand" : "bBal" }, C.fmt(a.tl.balance, cur, true)) : h("p", { class: "hero", id: cash ? "kHand" : "bBal", style: "font-size:30px;color:var(--ink3)" }, "Not set yet"),
         held && !a.skipped ? heroAlt(altFrom(a.tl.balance, cur, true, cash ? "kHandAlt" : "bBalAlt")) : null,
@@ -3574,8 +3654,9 @@ async function boot() {
 // ---------- wiring ----------
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 $("addBtn").onclick = () => openAdd();
-$("prevM").onclick = () => { S.month = C.addMonths(S.month, -1); S.daySel = null; invalidate(); };
-$("nextM").onclick = () => { if (S.month < C.monthKey(todayStr())) { S.month = C.addMonths(S.month, 1); S.daySel = null; invalidate(); } };
+// In Trends, the arrows step through years; elsewhere through months.
+$("prevM").onclick = () => { if (S.tab === "trends") { if (S.year > firstYear()) { S.year--; invalidate(); } return; } S.month = C.addMonths(S.month, -1); S.daySel = null; invalidate(); };
+$("nextM").onclick = () => { if (S.tab === "trends") { if (S.year < thisYear()) { S.year++; invalidate(); } return; } if (S.month < C.monthKey(todayStr())) { S.month = C.addMonths(S.month, 1); S.daySel = null; invalidate(); } };
 $("openSet").onclick = openSettings;
 $("wAdd").onclick = () => openForm("acct");
 $("wDone").onclick = () => clearSel();
