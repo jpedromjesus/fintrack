@@ -318,6 +318,20 @@ td:last-child,th:last-child{text-align:right}
 .wc-prog i{display:block;height:100%;background:#fff;border-radius:3px}
 .wfade{transition:opacity .22s var(--ease-out),transform .22s var(--ease-out)}
 .wfade.out{opacity:0;transform:translateY(8px);transition:none}
+/* the switch above the stack; shut while an account is open (the negative margin takes up the gap it leaves) */
+.wswitch{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s var(--ease-out),margin .32s var(--ease-out),opacity .2s ease}
+.wswitch>div{min-height:0;overflow:hidden}
+.wswitch.shut{grid-template-rows:0fr;margin-bottom:-14px;opacity:0;pointer-events:none}
+/* net worth: what is held and what is owed, two bars on one scale */
+.worth{display:flex;flex-direction:column;gap:14px}
+.whead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.whead .sum{font:700 24px/1.1 var(--round);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scale{background:var(--fill);border-radius:7px;margin-top:12px;overflow:hidden}
+.scale .split{margin-top:0}
+.worth .mrow{padding:7px 0}
+.mrow .dot.none{background:none;box-shadow:inset 0 0 0 1.5px var(--axis)}
+.mrow .amt.act{color:var(--accent)}
+#nTbl th:not(:first-child),#nTbl td:not(:first-child){text-align:right}
 .blocks{display:grid;gap:5px;margin-top:12px}
 .blk{height:22px;border-radius:6px;background:var(--soft);position:relative;overflow:hidden}
 .blk i{position:absolute;inset:0 auto 0 0;background:var(--mark)}
@@ -336,6 +350,7 @@ td:last-child,th:last-child{text-align:right}
   .shell,.sheet,.sheet.on,.toast,.wfade,.btn,.ib,.tab,.add,.chip,.mchip,.type,.key,.cur,.cb{transition-property:opacity,visibility!important;transition-duration:.2s!important}
   .app.pushed .shell{transform:none;border-radius:0}
   .toast{transform:none}
+  .wswitch{transition:none}
 }
 @media (prefers-reduced-transparency:reduce){
   .top::before,.tabs{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
@@ -376,8 +391,10 @@ td:last-child,th:last-child{text-align:right}
       <section id="v-list" aria-label="Expenses" hidden></section>
       <section id="v-trends" aria-label="Trends" hidden></section>
       <section id="v-wallet" aria-label="Wallet" hidden>
+        <div class="wswitch" id="wSwitch"><div><div class="seg" id="wSeg" role="group" aria-label="Show in the wallet"></div></div></div>
         <div class="stack" id="stack"></div>
         <div class="wfade" id="wBelow"></div>
+        <div class="worth" id="wWorth" hidden></div>
       </section>
     </main>
     <nav class="tabs" id="tabs" aria-label="Sections">
@@ -550,6 +567,15 @@ globalThis.Core = (() => {
     const top = Math.ceil(max / step - 1e-9) * step, ticks = [];
     for (let v = 0; v <= top + step / 2; v += step) ticks.push(round2(v));
     return { max: top, step, ticks };
+  }
+  // A scale for values on both sides of zero. Zero is always one of its marks.
+  function niceSpan(lo, hi, count) {
+    lo = Math.min(0, lo); hi = Math.max(0, hi);
+    const s = niceScale(hi - lo, count);
+    if (!(hi > lo)) return { min: 0, ...s };
+    const step = s.step, min = -Math.max(0, Math.ceil(-lo / step - 1e-9)) * step || 0, max = Math.max(0, Math.ceil(hi / step - 1e-9)) * step, ticks = [];
+    for (let v = min; v <= max + step / 2; v += step) ticks.push(round2(v) || 0);
+    return { min, max, step, ticks };
   }
   // Typed numbers: accepts 1,234.50 and 1.234,50. For money, a lone separator followed by exactly three digits is a thousands mark.
   function parseNum(str, money) {
@@ -923,6 +949,34 @@ globalThis.Core = (() => {
     }
     return out;
   }
+  // ----- net worth -----
+  // What someone has (bank accounts, cash) less what they owe (loans, credit cards). `items` are balance histories:
+  // { side: "have" | "owe", group, currency, start, since, points, balance }. A `date` of null means now, every entry counted.
+  // Before an account's own history begins, its first known balance (`start`) stands in, so that adding an account does not
+  // read as having become richer or poorer that day. One euro rate, today's, is used for every date, so that a change is
+  // money that moved and not the exchange rate.
+  function netAt(items, date, cur, rate) {
+    const by = new Map();
+    let have = 0, owe = 0, missing = 0;
+    for (const it of items) {
+      const v = convert(date == null ? it.balance : balanceAt({ startBalance: it.start }, it.points, date), it.currency, cur, rate);
+      if (v == null) { missing++; continue; }
+      by.set(it.group, (by.get(it.group) || 0) + v);
+      if (it.side === "owe") owe += v; else have += v;
+    }
+    return { have: round2(have), owe: round2(owe), net: round2(have - owe), by, missing };
+  }
+  // The same at the end of each month, oldest first, the running month as it stands now: at most `n` months, from the one
+  // the first history began in.
+  function netSeries(items, today, cur, rate, n) {
+    const curKey = monthKey(today), out = [];
+    if (!items.length) return out;
+    let key = curKey;
+    for (const it of items) if (monthKey(it.since) < key) key = monthKey(it.since);
+    if (key < addMonths(curKey, 1 - n)) key = addMonths(curKey, 1 - n);
+    for (; key <= curKey; key = addMonths(key, 1)) out.push({ key, ...netAt(items, key === curKey ? null : lastDay(key), cur, rate) });
+    return out;
+  }
   // Pace is the average monthly fall in the total balance over up to three calendar months.
   // The current month only counts once the balance has gone down in it.
   function projection(tls, today, cur, rate) {
@@ -1023,15 +1077,15 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
-    timeline, balanceAt, totalSeries, projection, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    timeline, balanceAt, totalSeries, netAt, netSeries, projection, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
 <script type="module">
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-21b";
+const VERSION = "2026-12-22a";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1237,7 +1291,7 @@ const S = {
   tab: "month", month: C.monthKey(todayStr()), display: ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR",
   txs: [], methods: [], mmap: new Map(), debts: [], entries: [], moves: [], pays: [], recs: [], rate: null, rateDate: null,
   types: C.DEFAULT_TYPES, typeIds: new Set(C.DEFAULT_TYPES.map((t) => t.id)),
-  listType: "all", listMethod: "all", trendType: "all", daySel: null, trendView: "months", year: +todayStr().slice(0, 4),
+  listType: "all", listMethod: "all", trendType: "all", daySel: null, trendView: "months", year: +todayStr().slice(0, 4), walletView: "accounts",
   sheet: null, draft: null, form: null, typeEdit: null, iconFor: null, flash: null, delArmed: false, pendingRestore: null,
   dead: false, install: false, ready: false,
 };
@@ -1561,7 +1615,7 @@ function renderMonth() {
   if (D) {
     let paidIn = 0;
     for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paidIn += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
-    owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("flag")),
+    owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: openAccounts }, h("span", { class: "badge" }, icon("flag")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Debt left"), h("span", { class: "t2", id: "mDebtSub" }, h("span", {}, paidIn > 0 ? C.fmt(paidIn, D.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mDebtAmt" }, C.fmt(D.balance, D.cur, true)), D.missing ? null : altFrom(D.balance, D.cur, true)),
       h("span", { class: "bar", style: "width:" + Math.max(0, Math.min(100, (1 - D.balance / D.original) * 100)) + "%" })));
@@ -1569,7 +1623,7 @@ function renderMonth() {
   if (K) {
     let cardPaid = 0;
     for (const { m, tl } of K.list) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) cardPaid += C.convert(p.amount, m.currency, K.cur, S.rate) || 0;
-    owed.push(h("button", { class: "row", type: "button", id: "mCards", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("card")),
+    owed.push(h("button", { class: "row", type: "button", id: "mCards", onclick: openAccounts }, h("span", { class: "badge" }, icon("card")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, K.list.length === 1 ? "Owed on " + K.list[0].m.name : "Owed on cards"), h("span", { class: "t2", id: "mCardSub" }, h("span", {}, K.missing ? "Set the euro rate to count every card" : cardPaid > 0 ? C.fmt(cardPaid, K.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mCardAmt" }, C.fmt(K.owed, K.cur, true)), K.missing ? null : altFrom(K.owed, K.cur, true))));
   }
@@ -1578,14 +1632,14 @@ function renderMonth() {
     const mv = groupFlow(BK, key, movedOut);
     // several accounts: say what each holds, since a transfer between them is not money that left the bank
     const each = BK.list.length > 1 ? BK.list.map((x) => x.m.name + " " + C.fmt(x.tl.balance, x.m.currency, true)).join(", ") : null;
-    owed.push(h("button", { class: "row", type: "button", id: "mBank", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("bank")),
+    owed.push(h("button", { class: "row", type: "button", id: "mBank", onclick: openAccounts }, h("span", { class: "badge" }, icon("bank")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "In the bank"), h("span", { class: "t2", id: "mBankSub" }, h("span", {}, BK.missing ? "Set the euro rate to count every account" : each ? each : mv.n ? C.fmt(mv.sum, BK.cur, true) + " moved out in " + C.monthName(key) : "Nothing moved out in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mBankAmt" }, C.fmt(BK.total, BK.cur, true)), BK.missing ? null : altFrom(BK.total, BK.cur, true))));
   }
   const KH = heldData("cash");
   if (KH) {
     const dr = groupFlow(KH, key, drawn);
-    owed.push(h("button", { class: "row", type: "button", id: "mCash", onclick: () => go("wallet") }, h("span", { class: "badge" }, icon("cash")),
+    owed.push(h("button", { class: "row", type: "button", id: "mCash", onclick: openAccounts }, h("span", { class: "badge" }, icon("cash")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Cash on hand"), h("span", { class: "t2", id: "mCashSub" }, h("span", {}, KH.missing ? "Set the euro rate to count every wallet" : dr.n ? C.fmt(dr.sum, KH.cur, true) + " withdrawn in " + C.monthName(key) : "Nothing withdrawn in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mCashAmt" }, C.fmt(KH.total, KH.cur, true)), KH.missing ? null : altFrom(KH.total, KH.cur, true))));
   }
@@ -1769,26 +1823,27 @@ function renderYear() {
 function axes(svg, sc, y, L, R, W, bare) {
   for (const t of bare ? [0] : sc.ticks) {
     svg.append(sv("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 ? "axis" : "grid" }));
-    svg.append(sv("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end" }, C.compact(t, sc.max)));
+    svg.append(sv("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end" }, (t < 0 ? "\u2212" : "") + C.compact(Math.abs(t), Math.max(sc.max, -(sc.min || 0)))));
   }
 }
-// Columns on one baseline. Selection is read out above the chart; a table below repeats every value.
+// Columns on one baseline; values below zero hang from it. Selection is read out above the chart; a table below repeats every value.
 function drawBars(host, o) {
   const W = host.clientWidth;
   if (!W) return;
-  const H = o.height, L = 38, G = 6, R = o.ref ? 66 : G, T = 14, B = 22, pw = W - L - R, ph = H - T - B, n = o.values.length;
-  const top = Math.max(0, ...o.values, ...(o.under || []), o.ref ? o.ref.value : 0);
-  const sc = C.niceScale(top, o.ticks);
-  const y = (v) => T + ph - (v / sc.max) * ph;
-  const band = pw / n, bw = Math.max(3, Math.min(24, band * 0.62)), base = T + ph;
+  const low = Math.min(0, ...o.values), top = Math.max(0, ...o.values, ...(o.under || []), o.ref ? o.ref.value : 0);
+  const H = o.height, L = low < 0 ? 46 : 38, G = 6, R = o.ref ? 66 : G, T = 14, B = 22, pw = W - L - R, ph = H - T - B, n = o.values.length;
+  const sc = low < 0 ? C.niceSpan(low, top, o.ticks) : C.niceScale(top, o.ticks), min = sc.min || 0;
+  const y = (v) => T + ph - ((v - min) / (sc.max - min)) * ph;
+  const band = pw / n, bw = Math.max(3, Math.min(24, band * 0.62)), base = y(0);
   const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, height: H, role: "group", "aria-label": o.label });
-  axes(svg, sc, y, L, G, W, !(top > 0));
+  axes(svg, sc, y, L, G, W, !(top > 0) && !(low < 0));
   const hi = sv("rect", { class: "hi", x: L, y: T - 6, width: band, height: ph + 6, rx: 4, visibility: "hidden" });
   svg.append(hi);
   const bar = (i, v, cls) => {
-    if (!(v > 0)) return;
-    const x = L + i * band + (band - bw) / 2, yt = Math.min(y(v), base - 1), r = Math.min(4, bw / 2, base - yt);
-    svg.append(sv("path", { class: cls, d: "M" + x + "," + base + "V" + (yt + r) + "Q" + x + "," + yt + " " + (x + r) + "," + yt + "H" + (x + bw - r) + "Q" + (x + bw) + "," + yt + " " + (x + bw) + "," + (yt + r) + "V" + base + "Z" }));
+    if (!(Math.abs(v) > 0)) return;
+    // the rounded end is the far one: above the baseline for a positive value, below it for a negative one
+    const x = L + i * band + (band - bw) / 2, yt = v > 0 ? Math.min(y(v), base - 1) : Math.max(y(v), base + 1), r = Math.min(4, bw / 2, Math.abs(base - yt)), yr = v > 0 ? yt + r : yt - r;
+    svg.append(sv("path", { class: cls, d: "M" + x + "," + base + "V" + yr + "Q" + x + "," + yt + " " + (x + r) + "," + yt + "H" + (x + bw - r) + "Q" + (x + bw) + "," + yt + " " + (x + bw) + "," + yr + "V" + base + "Z" }));
   };
   for (let i = 0; i < n; i++) {
     if (o.under) bar(i, o.under[i], "bar under");
@@ -2030,7 +2085,24 @@ function layoutWallet() {
   st.classList.toggle("focus", !!W.sel);
 }
 
+// The Wallet has two views: the accounts as a stack of cards, and what they all add up to. `id` opens one account.
+function showWallet(view, id) {
+  S.walletView = view; W.sel = id || null; W.shown = undefined; W.snap = true;
+  $("main").scrollTop = 0;
+  invalidate();
+}
+function openAccounts() { S.walletView = "accounts"; go("wallet"); }
+
 function renderWallet() {
+  const any = S.methods.length + S.debts.length > 0, worth = any && S.walletView === "worth";
+  // the switch folds away while an account is open, so that its buttons stay clear of the tab bar; Done brings it back
+  const sw = $("wSwitch");
+  sw.hidden = !any; sw.inert = !!W.sel; sw.classList.toggle("shut", !!W.sel);
+  fill($("wSeg"), [["accounts", "Accounts"], ["worth", "Net worth"]].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(worth === (v === "worth")),
+    onclick: () => { if (v !== S.walletView) showWallet(v); } }, t)));
+  $("stack").hidden = $("wBelow").hidden = worth;
+  $("wWorth").hidden = !worth;
+  if (worth) { renderWorth(); return; }
   const st = $("stack"), accts = accounts();
   W.accts = new Map(accts.map((a) => [a.id, a]));
   W.order = accts.map((a) => a.id);
@@ -2086,6 +2158,96 @@ function overview(accts) {
   out.push(h("p", { class: "cap", style: "margin:14px 2px 0;text-align:center" }, "Tap a card to open it."));
   return out;
 }
+
+// ----- net worth -----
+// The parts of it, in the order they are listed. Each has the colour a first account of its kind gets.
+const WORTH = {
+  bank: { side: "have", name: "In the bank", color: "steel" }, cash: { side: "have", name: "Cash", color: "emerald" },
+  loans: { side: "owe", name: "Loans", color: "graphite" }, cards: { side: "owe", name: "Credit cards", color: "navy" },
+};
+// Every balance FinTrack follows, as histories the core can add up. An account whose amount was never set cannot be counted
+// and is listed apart.
+function worthItems() {
+  const items = [], unset = [];
+  for (const m of S.methods) {
+    const own = { id: m.id, name: m.name, currency: m.currency };
+    if (m.kind === "credit") { const d = cardTimeline(m); items.push({ ...own, side: "owe", group: "cards", start: m.startBalance, since: m.startDate, points: d.tl.points, balance: d.tl.balance, skipped: d.skipped }); continue; }
+    const f = heldOf(m);
+    if (!f) { unset.push(m); continue; }
+    const first = f.tl.points[1];   // the first amount set by hand was there before; money moved into a new account was not
+    items.push({ ...own, side: "have", group: m.kind === "cash" ? "cash" : "bank", start: first && first.kind === "balance" ? first.balance : 0, since: f.since, points: f.tl.points, balance: f.tl.balance, skipped: f.skipped });
+  }
+  for (const d of S.debts) { const tl = C.timeline(d, S.entries); items.push({ id: d.id, name: d.name, currency: d.currency, side: "owe", group: "loans", start: d.startBalance, since: d.startDate, points: tl.points, balance: tl.balance, skipped: 0 }); }
+  return { items, unset };
+}
+function renderWorth() {
+  const today = todayStr(), cur = S.display, other = otherCur(cur), { items, unset } = worthItems();
+  const now = C.netAt(items, null, cur, S.rate), nowO = C.netAt(items, null, other, S.rate), known = items.length > 0;
+  const whole = !now.missing && !items.some((it) => it.skipped), altOk = !now.missing && !nowO.missing;
+  const ser = whole ? C.netSeries(items, today, cur, S.rate, 12) : [], n = ser.length;
+  const names = (list) => list.map((x) => x.name).join(list.length === 2 ? " and " : ", ");
+
+  // the headline, and how it moved since the same day a month ago: a salary comes once a month, so comparing with the end of
+  // the last month would read as a loss on every day before the next one
+  const hero = h("p", { class: "hero", id: "nNet" });
+  if (known) fitHero(hero, C.fmt(now.net, cur, true)); else { hero.textContent = "Not known yet"; hero.style.cssText = "font-size:30px;color:var(--ink3)"; }
+  const moved = (v) => (Math.abs(v) < 1 ? "Level" : (v > 0 ? "Up " : "Down ") + C.fmt(Math.abs(v), cur, true));
+  const back = C.addMonths(C.monthKey(today), -1), then = back + "-" + C.pad(Math.min(+today.slice(8, 10), C.daysInMonth(back)));
+  let delta = null;
+  if (whole && items.some((it) => it.since <= then)) {
+    const d = now.net - C.netAt(items, then, cur, S.rate).net, tail = +then.slice(8, 10) + " " + C.monthName(then);
+    // more is better here, unlike with spending, so the arrow's colours are the other way round
+    delta = h("p", { class: "delta", id: "nDelta" }, Math.abs(d) < 1 ? null : icon(d > 0 ? "up" : "down", d > 0 ? "down" : "up"), moved(d) + (Math.abs(d) < 1 ? " with " : " since ") + tail);
+  }
+  const out = [h("div", { class: "plate" }, h("p", { class: "lab" }, "Net worth"), hero, known && altOk ? heroAlt(altSpan(nowO.net, other, true, "nNetAlt")) : null, delta,
+    h("p", { class: "cap", style: "margin-top:8px", id: "nCap" }, known ? "What you have minus what you owe" + (unset.length ? ", without " + names(unset) + "." : ".") : "It is worked out from what you have and what you owe. Set the amounts below to see it."),
+    whole ? null : h("p", { class: "note", id: "nSkip" }, "Something in another currency is not counted. Set the euro rate in Settings."))];
+
+  // what is held and what is owed, as two bars on one scale
+  const top = Math.max(now.have, now.owe, 0.01);
+  const side = (which, title) => {
+    const parts = Object.keys(WORTH).filter((g) => WORTH[g].side === which && items.some((it) => it.group === g)), shown = parts.filter((g) => (now.by.get(g) || 0) > 0);
+    const rows = parts.map((g) => {
+      const w = WORTH[g], mine = items.filter((it) => it.group === g), one = mine.length === 1 ? mine[0] : null;
+      const sub = one ? (one.name === w.name ? null : one.name) : mine.map((it) => it.name + " " + C.fmt(it.balance, it.currency, true)).join(", ");
+      return h("button", { class: "mrow", type: "button", id: "n-" + g, onclick: () => showWallet("accounts", one ? one.id : null) },
+        h("i", { class: "dot", style: mcolor(w) }), h("span", { class: "nm" }, w.name, sub ? h("small", {}, sub) : null),
+        h("span", { class: "amt" }, C.fmt(now.by.get(g) || 0, cur, true), altOk ? altSpan(nowO.by.get(g) || 0, other, true) : null));
+    });
+    const add = which === "have" ? unset.map((m) => h("button", { class: "mrow", type: "button", "data-unset": m.id, onclick: () => openForm("bal", { owner: m.id }) },
+      h("i", { class: "dot none" }), h("span", { class: "nm" }, m.name, h("small", {}, "Not counted yet")), h("span", { class: "amt act" }, m.kind === "cash" ? "Set amount" : "Set balance")))
+      : parts.length ? [] : [h("button", { class: "mrow", type: "button", id: "nAddLoan", onclick: () => openForm("acct", { kind: "loan" }) },
+        h("i", { class: "dot none" }), h("span", { class: "nm" }, "Loan or credit card", h("small", {}, "None here yet")), h("span", { class: "amt act" }, "Add"))];
+    return h("div", { class: "plate", id: "n-" + which },
+      h("div", { class: "whead" }, h("p", { class: "lab" }, title), h("p", { class: "sum" }, parts.length ? C.fmt(now[which], cur, true) : "\u2013")),
+      shown.length ? h("div", { class: "scale", role: "img", "aria-label": shown.map((g) => WORTH[g].name + " " + C.fmt(now.by.get(g), cur, true)).join(", ") },
+        h("div", { class: "split", style: "width:" + Math.max(2, Math.min(100, (now[which] / top) * 100)) + "%" }, shown.map((g) => h("i", { style: mcolor(WORTH[g]) + ";flex:" + now.by.get(g) })))) : null,
+      h("div", { class: "mlist" }, rows, add));
+  };
+  out.push(side("have", "What you have"), side("owe", "What you owe"));
+
+  // month by month; the running month is drawn pale, since it has not ended
+  let chart = null;
+  const label = (i) => (i === n - 1 ? "Today" : "End of " + C.monthLabel(ser[i].key));
+  const readL = h("span", { id: "nReadL" }), readR = h("b", { id: "nReadR" });
+  const readout = (i) => {
+    // the average counts from one month's end to another, so where today falls between two salaries does not matter
+    if (i == null && n > 2) { readL.textContent = "Average change a month"; readR.textContent = moved((ser[n - 2].net - ser[0].net) / (n - 2)); }
+    else { if (i == null) i = 0; readL.textContent = label(i); readR.textContent = C.fmt(ser[i].net, cur, true); }
+  };
+  if (n > 1) {
+    readout(null);
+    chart = h("div", { class: "chart", id: "nChart" });
+    const later = items.some((it) => C.monthKey(it.since) > ser[0].key);
+    out.push(h("div", { class: "plate" }, h("p", { class: "lab" }, "Net worth by month"), h("div", { class: "read", style: "margin-top:6px" }, readL, readR), chart,
+      h("p", { class: "cap", style: "margin-top:8px", id: "nHow" }, "Each bar is the end of a month; the pale one is today. Euros count at today's rate." + (later ? " An account added along the way counts from the start with its first balance." : "")),
+      h("details", { class: "tbl" }, h("summary", {}, "Show months as a table"), h("div", { id: "nTbl" }, table(["End of", "Have", "Owe", "Net worth"], ser.map((s, i) => [i === n - 1 ? "Today" : C.monthShort(s.key) + " " + s.key.slice(0, 4), C.fmt(s.have, cur, true), C.fmt(s.owe, cur, true), C.fmt(s.net, cur, true)]))))));
+  } else if (known && whole) out.push(h("p", { class: "cap", id: "nSoon", style: "margin:0 2px;text-align:center" }, "From next month, this page also shows how it moves month by month."));
+  fill($("wWorth"), out);
+  if (chart) drawBars(chart, { values: ser.map((s) => s.net), labels: ser.map((s, i) => (n > 8 && (n - 1 - i) % 2 ? "" : C.monthShort(s.key))), sel: null, height: 170, ticks: 3, soft: new Set([n - 1]),
+    label: "Net worth at the end of each month. Use the arrow keys to read each month.", aria: (i) => label(i) + ": " + C.fmt(ser[i].net, cur, true), onSel: readout });
+}
+
 function entryRow(owner, cur, p, many, today) {
   const pay = p.kind === "payment";
   const extra = p.interest == null || Math.abs(p.interest) < 0.5 ? "" : pay ? (p.interest > 0 ? ", interest and fees " + C.fmt(p.interest, cur) : ", " + C.fmt(-p.interest, cur) + " better than expected") : p.interest > 0 ? ", up " + C.fmt(p.interest, cur) : ", down " + C.fmt(-p.interest, cur);
@@ -3134,7 +3296,7 @@ function openForm(mode, arg) {
   if (mode === "acct") {
     const m = a.id ? S.mmap.get(a.id) : null, d = a.id && !m ? S.debts.find((x) => x.id === a.id) : null;
     f.rec = m || d || null;
-    f.kind = m ? m.kind : d ? "loan" : a.fromAdd ? "credit" : "credit";
+    f.kind = m ? m.kind : d ? "loan" : a.kind || "credit";
     f.color = f.rec ? f.rec.color : null;
     f.cur = f.rec ? f.rec.currency : null;
     f.types = new Set(m ? m.cbTypes : []);
