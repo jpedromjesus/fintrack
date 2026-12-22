@@ -9,6 +9,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - The euro rate updates by itself once a day, with an Update now button in Settings.
 - Spending and balances also show the other currency, small and in brackets; transfers, withdrawals and payments do not.
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
+- A Net worth page in the wallet: what you have, what you owe, the difference, and how it moved month by month.
 - Works without a connection once it has been opened.
 
 ## Privacy
