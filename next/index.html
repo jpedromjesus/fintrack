@@ -20,12 +20,12 @@
 :root{color-scheme:light;
   --paper:#eef1f4;--surface:#fff;--raised:#fff;--ink:#16222f;--ink2:#5b6876;--ink3:#8693a0;--line:rgba(22,34,47,.09);--axis:#bcc4cd;
   --accent:#1b64be;--on-accent:#fff;--mark:#257de0;--soft:#9dc8f7;--mute:#8693a0;--good:#006c10;--bad:#c62f30;--press:rgba(22,34,47,.07);--fill:rgba(22,34,47,.055);
-  --glass:rgba(244,246,249,.8);--glass-edge:rgba(255,255,255,.75);--scrim:rgba(8,14,22,.4);
+  --glass:rgba(244,246,249,.8);--bar:#fff;--bar-edge:rgba(22,34,47,.08);--bar-on:#1b64be;--scrim:rgba(8,14,22,.4);
   --shadow:0 1px 2px rgba(16,28,42,.04),0 10px 26px -14px rgba(16,28,42,.16);
   --ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
   --round:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;
-  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--top-h:calc(58px + var(--safe-t));--tab-h:calc(84px + var(--safe-b));
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--top-h:calc(58px + var(--safe-t));--tab-b:max(10px,calc(var(--safe-b) - 12px));--tab-h:calc(74px + var(--tab-b));
   /* Identity colours for a card's dot, bar segment and chip mark. Each mode has its own steps, checked for every pair
      (colour-blind and full-colour separation, contrast on its surface). Graphite is a neutral on purpose; a name always sits beside the mark. */
   --m-navy:#034da8;--m-steel:#3d82d1;--m-graphite:#5e646a;--m-emerald:#0c9a77;--m-copper:#b06f35;--m-plum:#7c2b7b}
@@ -34,7 +34,7 @@
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;
   --paper:#0a1017;--surface:#151e29;--raised:#1c2734;--ink:#e9eef3;--ink2:#9ba8b5;--ink3:#6b7a8b;--line:rgba(233,238,243,.1);--axis:#445364;
   --accent:#3d93f0;--on-accent:#06101c;--mark:#338ced;--soft:#0f4a96;--mute:#5d6d80;--good:#53c556;--bad:#f0605f;--press:rgba(233,238,243,.09);--fill:rgba(233,238,243,.08);
-  --glass:rgba(17,25,35,.8);--glass-edge:rgba(255,255,255,.09);--scrim:rgba(0,0,0,.55);
+  --glass:rgba(17,25,35,.8);--bar:#1c2734;--bar-edge:rgba(255,255,255,.1);--bar-on:#5aa6f6;--scrim:rgba(0,0,0,.55);
   --shadow:inset 0 1px 0 rgba(255,255,255,.04),0 12px 30px -16px rgba(0,0,0,.7);
   --m-navy:#4269d3;--m-steel:#33a5e9;--m-graphite:#70757b;--m-emerald:#1fb18a;--m-copper:#cb8c4e;--m-plum:#bc69b2}
   .chip[aria-pressed="true"]{--m-navy:#034da8;--m-steel:#3d82d1;--m-graphite:#5e646a;--m-emerald:#0c9a77;--m-copper:#b06f35;--m-plum:#7c2b7b}}
@@ -66,15 +66,20 @@ h1,h2,h3,p,dl,dd{margin:0}
 .ib.fill{background:var(--fill)}
 .tbtn{border:0;background:none;color:var(--accent);font-weight:600;font-size:17px;padding:10px 12px;cursor:pointer;transition:opacity .16s ease}
 .tbtn:active{opacity:.5}
-main{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--top-h) + 4px) 16px calc(var(--tab-h) + 20px);scrollbar-width:none}
+main{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--top-h) + 4px) 16px calc(var(--tab-h) + 40px);scrollbar-width:none}
 main::-webkit-scrollbar{display:none}
 main>section{display:flex;flex-direction:column;gap:14px}
-.tabs{position:absolute;z-index:6;left:14px;right:14px;bottom:calc(10px + var(--safe-b));height:64px;display:grid;grid-template-columns:1fr 1fr 72px 1fr 1fr;align-items:center;border-radius:32px;background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--glass-edge),0 12px 32px -12px rgba(8,14,22,.28),0 2px 6px rgba(8,14,22,.06);padding:0 6px}
+main>.notice{margin-bottom:14px}
+/* What scrolls dissolves into the page before it reaches the tab bar, and nothing shows beside it or beneath it. The bar is a solid,
+   raised surface: see-through, it had the cards' own colour in dark mode, and sliced whatever row was passing. */
+.shell::after{content:"";position:absolute;z-index:5;left:0;right:0;bottom:0;height:calc(var(--tab-b) + 64px + 46px);background:var(--paper);pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.08) 6px,rgba(0,0,0,.3) 14px,rgba(0,0,0,.62) 22px,rgba(0,0,0,.9) 30px,#000 38px);mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.08) 6px,rgba(0,0,0,.3) 14px,rgba(0,0,0,.62) 22px,rgba(0,0,0,.9) 30px,#000 38px)}
+.tabs{position:absolute;z-index:6;left:14px;right:14px;bottom:var(--tab-b);height:64px;display:grid;grid-template-columns:1fr 1fr 72px 1fr 1fr;align-items:center;border-radius:32px;background:var(--bar);box-shadow:inset 0 0 0 .5px var(--bar-edge),0 10px 24px -12px rgba(8,14,22,.3),0 1px 3px rgba(8,14,22,.07);padding:0 6px}
 .tab{border:0;background:none;height:52px;border-radius:26px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:10.5px;font-weight:600;color:var(--ink2);cursor:pointer;letter-spacing:.01em;transition:transform .16s var(--ease-out)}
 .tab:active{transform:scale(.94)}
-.tab[aria-current]{color:var(--accent);background:var(--fill)}
+.tab[aria-current]{color:var(--bar-on);background:var(--fill)}
 .tab .ic{width:23px;height:23px}
-.add{justify-self:center;width:54px;height:54px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 16px -4px color-mix(in srgb,var(--accent) 60%,transparent);transition:transform .16s var(--ease-out)}
+.add{justify-self:center;width:54px;height:54px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;transition:transform .16s var(--ease-out)}
 .add:active{transform:scale(.92)}
 .add .ic{width:26px;height:26px;stroke-width:2.2}
 
@@ -295,7 +300,8 @@ td:last-child,th:last-child{text-align:right}
 .sec h3{font:700 19px/1.2 var(--font);letter-spacing:-.015em}
 
 /* ---------- wallet ---------- */
-.stack{position:relative;margin:2px 0 0;overflow:hidden;overflow:clip;overflow-clip-margin:40px}
+/* isolated, so that a card's place in the pile (100 for the open one) never lifts it over the header or the tab bar */
+.stack{position:relative;isolation:isolate;margin:2px 0 0;overflow:hidden;overflow:clip;overflow-clip-margin:40px}
 .wcard{--c1:#0f2238;--c2:#234a78;position:absolute;left:0;top:0;width:100%;border:0;padding:0;text-align:left;color:#fff;border-radius:18px;cursor:pointer;will-change:transform;transform-origin:50% 0;
   background:radial-gradient(130% 90% at 105% -10%,rgba(255,255,255,.26),transparent 58%),linear-gradient(140deg,var(--c1),var(--c2));
   box-shadow:inset 0 0 0 .5px rgba(255,255,255,.22),inset 0 1px 0 rgba(255,255,255,.2),0 -1px 0 rgba(8,14,22,.12),0 14px 28px -16px rgba(8,14,22,.6)}
@@ -353,11 +359,11 @@ td:last-child,th:last-child{text-align:right}
   .wswitch{transition:none}
 }
 @media (prefers-reduced-transparency:reduce){
-  .top::before,.tabs{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
+  .top::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
 }
 @media (prefers-contrast:more){
   :root{--line:rgba(22,34,47,.35);--ink2:#3c4855}
-  .top::before,.tabs{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
+  .top::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
   .tabs,.plate,.group,.stat,.chip{box-shadow:inset 0 0 0 1px var(--ink2)}
 }
 @media (max-width:389px){.type{font-size:11px}}
@@ -1997,7 +2003,7 @@ function targets() {
 function stackHeight() {
   const n = W.order.length;
   if (!n) return 0;
-  return W.sel ? W.h + (n > 1 ? 14 + (n - 2) * PILE + 30 : 0) + 4 : (n - 1) * PEEK + W.h + 18;
+  return W.sel ? W.h + (n > 1 ? 14 + (n - 2) * PILE + 30 : 0) + 4 : (n - 1) * PEEK + W.h + 4;
 }
 function makeCard(id) {
   const el = h("button", { class: "wcard", type: "button" });
@@ -2140,7 +2146,7 @@ function overview(accts) {
   const key = C.monthKey(todayStr()), cur = S.display;
   if (!accts.length) return [h("div", { class: "empty", id: "wEmpty" }, h("p", {}, "Add the cards you pay with and any loan you are paying off. Each one becomes a card here."), h("button", { class: "btn primary", type: "button", onclick: () => openForm("acct") }, "Add a card or loan"))];
   const owed = owedTotal(), cb = C.cashbackMonth(S.txs, S.mmap, key, cur, S.rate), D = debtData(), out = [];
-  out.push(h("div", { class: "stats two", style: "margin-top:14px" },
+  out.push(h("div", { class: "stats two" },
     h("div", { class: "stat" }, h("p", { class: "k" }, "Owed in total"), h("p", { class: "v", id: "wOwed" }, owed ? C.fmt(owed.total, cur, true) : "\u2013"),
       owed && !owed.missing ? h("p", { class: "stat-alt" }, altFrom(owed.total, cur, true, "wOwedAlt")) : null,
       h("p", { class: "c" }, !owed ? "No loan or credit card yet" : owed.missing ? "Set the euro rate to count everything" : "Loans and credit cards")),
