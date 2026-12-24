@@ -51,3 +51,16 @@ A file in `inbox/` of the private repository, ending in `.json`:
 | `sw.js` | Keeps the app available offline |
 | `manifest.webmanifest`, `icons/` | Name and icon for the Home Screen |
 | `next/` | A preview of the next version. It runs on built-in demo records, stores nothing, and does not read the app's records |
+| `src/`, `build.py` | The parts the page is made of, and the script that joins them |
+| `test/` | The tests, with stand-ins for GitHub and for the rate service. The records in them are made up |
+
+## Build and test
+
+```
+python3 build.py          # joins src/ into dist/
+python3 test/run.py       # every test on dist/, about 15 minutes; name some to run only those
+python3 build.py next     # also copies the page to next/, the preview
+python3 build.py live     # also copies the page and its service worker to the root, the live app
+```
+
+The version is the one in `src/app1.js`. The tests need Node, Python with Playwright, Selenium and Pillow, and WebKitGTK with its driver for the ones that end in `_webkit`.

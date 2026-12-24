@@ -1,0 +1,127 @@
+<div class="app" id="app">
+  <div class="shell" id="shell">
+    <header class="top" id="top">
+      <h1 id="title">FinTrack</h1><span class="sub" id="titleSub"></span>
+      <span class="grow"></span>
+      <button class="ib" id="prevM" type="button" aria-label="Previous month"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="ib" id="nextM" type="button" aria-label="Next month"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="tbtn" id="wDone" type="button" hidden>Done</button>
+      <button class="ib" id="wAdd" type="button" aria-label="Add a card or loan" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="ib" id="openSet" type="button" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="notice" id="notice" hidden><span id="noticeMsg"></span><button class="link" id="noticeAlt" type="button" hidden></button><button class="btn small" id="noticeBtn" type="button" hidden></button></div>
+      <section id="v-month" aria-label="This month"></section>
+      <section id="v-list" aria-label="Expenses" hidden></section>
+      <section id="v-trends" aria-label="Trends" hidden></section>
+      <section id="v-wallet" aria-label="Wallet" hidden>
+        <div class="wswitch" id="wSwitch"><div><div class="seg" id="wSeg" role="group" aria-label="Show in the wallet"></div></div></div>
+        <div class="stack" id="stack"></div>
+        <div class="wfade" id="wBelow"></div>
+        <div class="worth" id="wWorth" hidden></div>
+        <div class="worth" id="wPlan" hidden></div>
+      </section>
+    </main>
+    <nav class="tabs" id="tabs" aria-label="Sections">
+      <button class="tab" type="button" data-tab="month"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4"/></svg>Month</button>
+      <button class="tab" type="button" data-tab="list"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></svg>Expenses</button>
+      <button class="add" id="addBtn" type="button" aria-label="Add an expense"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="tab" type="button" data-tab="trends"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8M15 7h5v5"/></svg>Trends</button>
+      <button class="tab" type="button" data-tab="wallet"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10.5h16M15.5 15h1.5"/></svg>Wallet</button>
+    </nav>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <div class="sheet" id="sh-add" role="dialog" aria-modal="true" aria-labelledby="addTitle" inert>
+    <div class="grabzone" data-grab>
+      <div class="grab"></div>
+      <div class="shhead"><h2 id="addTitle">New expense</h2><button class="ib fill" type="button" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    </div>
+    <div class="shbody">
+      <div class="amtrow">
+        <button class="cur" id="addCur" type="button"><span>SR</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button>
+        <span class="amount zero" id="addAmt" role="status">0</span>
+      </div>
+      <button class="cb" id="addCb" type="button" hidden></button>
+      <div class="mrowl" id="addMethods" role="group" aria-label="Paid with"></div>
+      <div class="two">
+        <label class="f"><span class="sr">Date</span><input class="inp" type="date" id="addDate"></label>
+        <label class="f"><span class="sr">Note</span><input class="inp" type="text" id="addNote" placeholder="Note (optional)" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+      </div>
+      <div class="keys" id="keys">
+        <button class="key" type="button" data-k="1">1</button><button class="key" type="button" data-k="2">2</button><button class="key" type="button" data-k="3">3</button>
+        <button class="key" type="button" data-k="4">4</button><button class="key" type="button" data-k="5">5</button><button class="key" type="button" data-k="6">6</button>
+        <button class="key" type="button" data-k="7">7</button><button class="key" type="button" data-k="8">8</button><button class="key" type="button" data-k="9">9</button>
+        <button class="key" type="button" data-k="." aria-label="Decimal point">.</button><button class="key" type="button" data-k="0">0</button>
+        <button class="key" type="button" data-k="back" aria-label="Delete last digit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5-6zM12 10l4 4M16 10l-4 4"/></svg></button>
+      </div>
+      <p class="hint" id="typeHint">Tap a type to save</p>
+      <div class="types" id="addTypes"></div>
+      <div class="cbedit" id="cbEdit" hidden></div>
+      <div class="acts" id="editRow" hidden>
+        <button class="btn danger" id="delTx" type="button"><span id="delLbl">Delete</span></button>
+        <button class="btn primary" id="saveTx" type="button">Save changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="sh-form" role="dialog" aria-modal="true" aria-labelledby="formTitle" inert>
+    <div class="grabzone" data-grab>
+      <div class="grab"></div>
+      <div class="shhead"><h2 id="formTitle"></h2><button class="ib fill" type="button" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    </div>
+    <div class="shbody" id="formBody"></div>
+  </div>
+
+  <div class="sheet full" id="sh-set" role="dialog" aria-modal="true" aria-labelledby="setTitle" inert>
+    <div class="grabzone" data-grab>
+      <div class="grab"></div>
+      <div class="shhead"><h2 id="setTitle">Settings</h2><button class="tbtn" type="button" data-close>Done</button></div>
+    </div>
+    <div class="shbody">
+      <div class="sec">
+        <h3>Show totals in</h3>
+        <div class="seg" id="dispSeg" role="group" aria-label="Show totals in"><button type="button" data-v="SAR">Riyals</button><button type="button" data-v="EUR">Euros</button></div>
+      </div>
+      <div class="sec">
+        <h3>Euro rate</h3>
+        <div class="trow2" style="grid-template-columns:1fr auto">
+          <label class="f"><span class="sr">Riyals for one euro</span><input class="inp" id="rateIn" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+          <button class="btn" id="rateSave" type="button">Save</button>
+        </div>
+        <p class="cap" id="rateCap"></p>
+        <p class="err" id="rateErr" role="alert"></p>
+        <button class="btn wide" id="rateNow" type="button">Update now</button>
+      </div>
+      <div class="sec" id="ghBox"></div>
+      <div class="sec" id="backupBox">
+        <h3>Backup file</h3>
+        <p class="cap" id="backupCap"></p>
+        <button class="btn wide" id="backupBtn" type="button">Back up to a file</button>
+        <label class="btn wide" id="restoreLbl" for="restoreFile">Restore from a file</label>
+        <div class="sec" id="restoreBox" hidden>
+          <p id="restoreMsg"></p>
+          <div class="acts"><button class="btn" id="restoreNo" type="button">Cancel</button><button class="btn primary" id="restoreYes" type="button">Replace with this backup</button></div>
+        </div>
+        <p class="err" id="backupErr" role="alert"></p>
+      </div>
+      <div class="sec" id="snapBox"></div>
+      <div class="sec">
+        <h3>Types</h3>
+        <div class="sec" id="typeList"></div>
+        <div class="trow2">
+          <span class="badge"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+          <input class="inp" id="newType" type="text" maxlength="24" placeholder="New type name" autocomplete="off" aria-label="New type name">
+          <button class="btn small" id="addType" type="button">Add</button>
+        </div>
+        <p class="err" id="typeErr" role="alert"></p>
+        <button class="btn primary wide" id="typesSave" type="button">Save types</button>
+      </div>
+      <p class="cap" id="verCap"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
+  <input class="sr" type="file" id="restoreFile" accept="application/json,.json,text/plain,.txt" tabindex="-1" aria-hidden="true">
+</div>
