@@ -11,6 +11,9 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
 - A Net worth page in the wallet: what you have, what you owe, the difference, and how it moved month by month.
 - With the copy on GitHub on, changes left in the `inbox/` folder of that private repository are taken in when the app opens. A restore point is kept first, and each change can be undone.
+- A debt plan: with the yearly rate and the instalment of each loan (or of a card paid off over time), the month you are free of debt for any amount a month, the interest that saves, and what to clear first. The amount can be kept as your plan and followed month by month.
+- A payment on such a debt counts the interest inside it, so the balance goes down by what is really paid off.
+- Every balance on one sheet, to bring them all up to date at once.
 - Works without a connection once it has been opened.
 
 ## Privacy

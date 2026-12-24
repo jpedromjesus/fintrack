@@ -359,7 +359,7 @@ td:last-child,th:last-child{text-align:right}
 .range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 .5px rgba(8,14,22,.12),0 2px 6px rgba(8,14,22,.28)}
 .range:focus-visible{outline:none}.range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--accent)}
 .pends{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--ink2)}
-#pHint:empty{display:none}#pHint{color:var(--bad);margin-top:6px}
+#pHint:empty,#pRest:empty{display:none}#pHint{color:var(--bad);margin-top:6px}
 #pKeep:empty{display:none}#pKeep{margin-top:14px}
 #pOrder .row{grid-template-columns:12px 1fr auto}#pOrder .row+.row::before{left:38px}
 #pOrder .dot{width:12px;height:12px;border-radius:4px;background:var(--c,var(--mute))}
@@ -2532,7 +2532,7 @@ function renderPlan() {
     if (!typed) amt.value = plainNum(p.more ? p.want : P.min);
     fill(alt, altFrom(p.more ? p.want : P.min, cur, true)); range.value = stepOf(p.more ? p.want : null); range.style.setProperty("--at", (range.value / n) * 100 + "%");
     range.setAttribute("aria-valuetext", (p.more ? money(p.want) + " a month" : "Only the instalments, " + money(P.min) + " a month") + (run.free ? ", debt-free in " + C.monthLabel(run.free) : ""));
-    cost.textContent = run.free ? money(run.cost) : "\u2013"; costC.textContent = "now " + money(p.monthly) + " a month, tax included";
+    cost.textContent = run.free ? money(run.cost) : "\u2013"; costC.textContent = "now " + money(p.monthly) + " a month" + (p.list.some((d) => d.terms.tax) ? ", tax included" : "");
     saved.textContent = p.more && p.saved != null ? money(p.saved) : "\u2013"; savedC.textContent = p.more ? "against only the instalments" : "pay more a month to see it"; saved.style.color = p.more && p.saved > 0 ? "var(--good)" : "";
     // keep it, or let go of the one kept
     const same = p.kept != null && p.more && Math.abs(p.kept - p.want) < 0.01;
@@ -2545,7 +2545,7 @@ function renderPlan() {
       h("span", { class: "nm" }, h("span", { class: "t1" }, d.debt.name), h("span", { class: "t2" }, h("span", {}, rateText(d.terms.rate) + " a year, " + C.fmt(C.termPay(d.balance, d.terms, todayStr()), cur) + " on day " + d.terms.day))),
       h("span", { class: "amt" }, run.ends[d.id] ? C.monthShort(run.ends[d.id]) + " " + run.ends[d.id].slice(0, 4) : "\u2013", h("small", { class: "sub" }, money(d.balance))))));
     const over = p.more ? C.round2(p.want - P.min) : 0;
-    rest.textContent = p.more ? "The instalments go out as always. What is left of the " + money(p.want) + ", " + money(over) + " at first, goes to the first on this list until it is gone, then to the next." : "The highest rate comes first: that is where paying more saves the most.";
+    rest.textContent = list.length < 2 ? (p.more ? "What is over its instalment, " + money(over) + " at first, goes straight to it." : "") : p.more ? "The instalments go out as always. What is left of the " + money(p.want) + ", " + money(over) + " at first, goes to the first on this list until it is gone, then to the next." : "The highest rate comes first: that is where paying more saves the most.";
     // the two ways side by side
     const label = (i) => (i === 0 ? "Today" : "End of " + C.monthLabel(base.points[i].key)), at = (r, i) => (i < r.points.length ? r.points[i].owed : 0);
     const read = (i) => { if (i == null) { readL.textContent = "Today"; readR.textContent = money(P.owed); } else { readL.textContent = label(i); readR.textContent = money(at(run, i)) + (p.more ? ", not " + money(at(base, i)) : ""); } };
