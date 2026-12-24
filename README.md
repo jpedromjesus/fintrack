@@ -10,6 +10,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - Spending and balances also show the other currency, small and in brackets; transfers, withdrawals and payments do not.
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
 - A Net worth page in the wallet: what you have, what you owe, the difference, and how it moved month by month.
+- With the copy on GitHub on, changes left in the `inbox/` folder of that private repository are taken in when the app opens. A restore point is kept first, and each change can be undone.
 - Works without a connection once it has been opened.
 
 ## Privacy
@@ -21,6 +22,17 @@ Your records never leave the device unless you turn on "Copy on GitHub" in Setti
 To keep the euro rate current, the app asks Frankfurter (api.frankfurter.dev), a free service of central bank rates, for the day's euro to riyal rate. That request names only the two currencies; nothing of your records goes with it.
 
 Settings also keeps restore points on the device and can write a backup file.
+
+## Changes left in the repository
+
+A file in `inbox/` of the private repository, ending in `.json`:
+
+```json
+{ "app": "FinTrack", "format": 1, "kind": "changes", "title": "What it does, in a few words",
+  "changes": [ { "path": "debts/abc", "was": { "name": "Loan" }, "set": { "name": "Car loan" } } ] }
+```
+
+`was` is what the record held (`null` when there should be none), `set` is what it should hold (`null` removes it). If any record no longer holds what `was` says, nothing is changed and the app says so. The file is removed once it has been taken in.
 
 ## Install on an iPhone
 
