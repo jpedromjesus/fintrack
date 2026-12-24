@@ -20,7 +20,7 @@
 :root{color-scheme:light;
   --paper:#eef1f4;--surface:#fff;--raised:#fff;--ink:#16222f;--ink2:#5b6876;--ink3:#8693a0;--line:rgba(22,34,47,.09);--axis:#bcc4cd;
   --accent:#1b64be;--on-accent:#fff;--mark:#257de0;--soft:#9dc8f7;--mute:#8693a0;--good:#006c10;--bad:#c62f30;--press:rgba(22,34,47,.07);--fill:rgba(22,34,47,.055);
-  --glass:rgba(244,246,249,.8);--bar:#fff;--bar-edge:rgba(22,34,47,.08);--bar-on:#1b64be;--scrim:rgba(8,14,22,.4);
+  --bar:#fff;--bar-edge:rgba(22,34,47,.08);--bar-on:#1b64be;--scrim:rgba(8,14,22,.4);
   --shadow:0 1px 2px rgba(16,28,42,.04),0 10px 26px -14px rgba(16,28,42,.16);
   --ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
@@ -34,7 +34,7 @@
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;
   --paper:#0a1017;--surface:#151e29;--raised:#1c2734;--ink:#e9eef3;--ink2:#9ba8b5;--ink3:#6b7a8b;--line:rgba(233,238,243,.1);--axis:#445364;
   --accent:#3d93f0;--on-accent:#06101c;--mark:#338ced;--soft:#0f4a96;--mute:#5d6d80;--good:#53c556;--bad:#f0605f;--press:rgba(233,238,243,.09);--fill:rgba(233,238,243,.08);
-  --glass:rgba(17,25,35,.8);--bar:#1c2734;--bar-edge:rgba(255,255,255,.1);--bar-on:#5aa6f6;--scrim:rgba(0,0,0,.55);
+  --bar:#1c2734;--bar-edge:rgba(255,255,255,.1);--bar-on:#5aa6f6;--scrim:rgba(0,0,0,.55);
   --shadow:inset 0 1px 0 rgba(255,255,255,.04),0 12px 30px -16px rgba(0,0,0,.7);
   --m-navy:#4269d3;--m-steel:#33a5e9;--m-graphite:#70757b;--m-emerald:#1fb18a;--m-copper:#cb8c4e;--m-plum:#bc69b2}
   .chip[aria-pressed="true"]{--m-navy:#034da8;--m-steel:#3d82d1;--m-graphite:#5e646a;--m-emerald:#0c9a77;--m-copper:#b06f35;--m-plum:#7c2b7b}}
@@ -56,7 +56,9 @@ h1,h2,h3,p,dl,dd{margin:0}
 .shell{position:absolute;inset:0;background:var(--paper);transform-origin:50% 0;transition:transform .5s var(--ease-drawer),border-radius .5s var(--ease-drawer);overflow:hidden;overflow:clip}
 .app.pushed .shell{transform:translateY(calc(var(--safe-t) + 6px)) scale(.93);border-radius:18px}
 .top{position:absolute;z-index:5;top:0;left:0;right:0;height:var(--top-h);padding:calc(8px + var(--safe-t)) 8px 0 18px;display:flex;align-items:center;gap:2px}
-.top::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border-bottom:.5px solid var(--line);opacity:0;transition:opacity .2s ease}
+/* the header is the page itself: what scrolls dissolves on its way under it, as it does before the tab bar */
+.top::before{content:"";position:absolute;inset:0 0 -22px;z-index:-1;background:var(--paper);pointer-events:none;opacity:0;transition:opacity .2s ease;
+  -webkit-mask-image:linear-gradient(to top,transparent,rgba(0,0,0,.12) 4px,rgba(0,0,0,.45) 10px,rgba(0,0,0,.85) 16px,#000 22px);mask-image:linear-gradient(to top,transparent,rgba(0,0,0,.12) 4px,rgba(0,0,0,.45) 10px,rgba(0,0,0,.85) 16px,#000 22px)}
 .top.over::before{opacity:1}
 .top h1{font:700 30px/1.1 var(--font);letter-spacing:-.022em;white-space:nowrap}
 .top .sub{font:500 17px/1 var(--font);color:var(--ink3);margin:8px 0 0 7px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
@@ -122,7 +124,7 @@ main>.notice{margin-bottom:14px}
 .sw{width:10px;height:10px;border-radius:3px;background:var(--mark);display:inline-block}
 .sw.m{background:var(--mute)}.sw.s{background:var(--mark);opacity:.5}
 details.tbl{margin-top:10px;font-size:13px;color:var(--ink2)}
-details.tbl summary{cursor:pointer;padding:4px 0;list-style:none;display:flex;align-items:center;gap:6px}
+details.tbl summary{cursor:pointer;padding:9px 0;margin:-5px 0;list-style:none;display:flex;align-items:center;gap:6px}
 details.tbl summary::-webkit-details-marker{display:none}
 details.tbl summary::before{content:"";width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .16s var(--ease-out)}
 details.tbl[open] summary::before{transform:rotate(90deg)}
@@ -328,6 +330,7 @@ td:last-child,th:last-child{text-align:right}
 .wswitch{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s var(--ease-out),margin .32s var(--ease-out),opacity .2s ease}
 .wswitch>div{min-height:0;overflow:hidden}
 .wswitch.shut{grid-template-rows:0fr;margin-bottom:-14px;opacity:0;pointer-events:none}
+.wc-amt.none{font-size:14px;font-weight:600;opacity:.8}
 /* net worth: what is held and what is owed, two bars on one scale */
 .worth{display:flex;flex-direction:column;gap:14px}
 .whead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -335,6 +338,8 @@ td:last-child,th:last-child{text-align:right}
 .scale{background:var(--fill);border-radius:7px;margin-top:12px;overflow:hidden}
 .scale .split{margin-top:0}
 .worth .mrow{padding:7px 0}
+.group.wrap .t1,.group.wrap .t2{white-space:normal}.group.wrap .t2>span{overflow:visible}
+.dot.pale,.split .pale{opacity:.5}
 .mrow .dot.none{background:none;box-shadow:inset 0 0 0 1.5px var(--axis)}
 .mrow .amt.act{color:var(--accent)}
 #nTbl th:not(:first-child),#nTbl td:not(:first-child){text-align:right}
@@ -358,12 +363,8 @@ td:last-child,th:last-child{text-align:right}
   .toast{transform:none}
   .wswitch{transition:none}
 }
-@media (prefers-reduced-transparency:reduce){
-  .top::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
-}
 @media (prefers-contrast:more){
   :root{--line:rgba(22,34,47,.35);--ink2:#3c4855}
-  .top::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)}
   .tabs,.plate,.group,.stat,.chip{box-shadow:inset 0 0 0 1px var(--ink2)}
 }
 @media (max-width:389px){.type{font-size:11px}}
@@ -709,6 +710,36 @@ globalThis.Core = (() => {
   }
   // A fingerprint of a whole set of records, whatever order they or their fields come in.
   const docsMark = (docs) => { const keys = Object.keys(docs).sort(); return keys.length + ":" + textMark(keys.map((k) => line(k, docs[k])).join("\n")); };
+  // ----- changes left in the repository -----
+  // A file in the folder "inbox" of the owner's private repository: records to write or remove, each with what it was expected
+  // to hold before. { app, format, kind: "changes", title, changes: [{ path, was, set }] }. A `set` of null removes the record;
+  // a `was` of null says there should be none yet. One odd entry and the whole file is refused.
+  const REC_PATH = /^(tx\d{4}|debts|debtlog|methods|moves|recurring|meta)\/[A-Za-z0-9_.~:@+-]{1,200}$/;
+  function cleanChange(text) {
+    let j;
+    try { j = JSON.parse(text); } catch { return null; }
+    const rec = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+    if (!rec(j) || j.app !== "FinTrack" || j.format !== 1 || j.kind !== "changes" || !Array.isArray(j.changes) || !j.changes.length || j.changes.length > 500) return null;
+    const seen = new Set(), changes = [];
+    for (const c of j.changes) {
+      if (!rec(c) || typeof c.path !== "string" || !REC_PATH.test(c.path) || seen.has(c.path) || !(c.set === null || rec(c.set)) || !(c.was === undefined || c.was === null || rec(c.was))) return null;
+      seen.add(c.path); changes.push({ path: c.path, was: c.was, set: c.set });
+    }
+    return { title: String(j.title || "").replace(/\s+/g, " ").trim().slice(0, 90) || "Changes", changes };
+  }
+  // What it comes to against the records as they are now: `apply` is what to write, `same` how many records already are as it
+  // wants them, `clash` the ones that hold something it did not expect. With a clash nothing at all is to be written.
+  function changePlan(c, get) {
+    const apply = [], clash = [], as = (d) => (d == null ? "" : line("", d));
+    let same = 0;
+    for (const x of c.changes) {
+      const now = get(x.path);
+      if (as(now) === as(x.set)) same++;
+      else if (x.was !== undefined && as(now) !== as(x.was)) clash.push(x.path);
+      else apply.push([x.path, x.set === null ? undefined : x.set]);
+    }
+    return { apply: clash.length ? [] : apply, same, clash };
+  }
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {
     if (!r || typeof r !== "object") return null;
@@ -1083,7 +1114,7 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
@@ -1091,7 +1122,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-22a";
+const VERSION = "2026-12-24a";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1297,7 +1328,7 @@ const S = {
   tab: "month", month: C.monthKey(todayStr()), display: ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR",
   txs: [], methods: [], mmap: new Map(), debts: [], entries: [], moves: [], pays: [], recs: [], rate: null, rateDate: null,
   types: C.DEFAULT_TYPES, typeIds: new Set(C.DEFAULT_TYPES.map((t) => t.id)),
-  listType: "all", listMethod: "all", trendType: "all", daySel: null, trendView: "months", year: +todayStr().slice(0, 4), walletView: "accounts",
+  listType: "all", listMethod: "all", trendType: "all", daySel: null, trendView: "months", year: +todayStr().slice(0, 4), walletView: "accounts", typesAll: false,
   sheet: null, draft: null, form: null, typeEdit: null, iconFor: null, flash: null, delArmed: false, pendingRestore: null,
   dead: false, install: false, ready: false,
 };
@@ -1602,6 +1633,24 @@ function renderMonth() {
     h("div", { class: "read" }, readL, readR), chart,
     h("details", { class: "tbl" }, h("summary", {}, "Show days as a table"), h("div", { id: "mTbl" }, dayRows.length ? table(["Day", "Spent"], dayRows) : h("p", { class: "cap" }, "No expenses in this month.")))));
 
+  // by type, largest first
+  const types = [...sum.byType.entries()].sort((a, b) => b[1] - a[1]), few = types.length > 6 && !S.typesAll ? types.slice(0, 5) : types;
+  const max = types.length ? types[0][1] : 0;
+  if (sum.count === 0) {
+    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null));
+  } else {
+    out.push(section("By type"), hasPrev ? h("p", { class: "cap", style: "margin:-8px 2px 0" }, "Arrows compare with " + C.monthName(prevKey) + (isCur ? " up to day " + day + "." : ".")) : null,
+      h("div", { class: "group", id: "mTypes" }, few.map(([id, v]) => {
+        const t = typeOf(id);
+        const diff = hasPrev ? (cmp.byType.get(id) || 0) - (prev.byType.get(id) || 0) : 0;
+        const sub = Math.abs(diff) >= 1 ? h("span", { class: "t2" }, icon(diff > 0 ? "up" : "down", diff > 0 ? "up" : "down"), h("span", {}, C.fmt(Math.abs(diff), cur, true) + (diff > 0 ? " more" : " less"))) : null;
+        return h("button", { class: "row", type: "button", onclick: () => { S.listType = id; S.listMethod = "all"; go("list"); } },
+          h("span", { class: "badge" }, icon(t.icon)), h("span", { class: "nm" }, h("span", { class: "t1" }, t.name), sub), h("span", { class: "amt" }, C.fmt(v, cur, true), altOk ? altSpan(sumO.byType.get(id) || 0, other, true) : null),
+          h("span", { class: "bar", style: "width:" + (max > 0 ? Math.max(1, (v / max) * 100) : 0) + "%" }));
+      })),
+      types.length > 6 ? h("button", { class: "link", type: "button", id: "mTypesAll", style: "justify-self:start", onclick: () => { S.typesAll = !S.typesAll; invalidate(); } }, S.typesAll ? "Show the first five" : "Show all " + types.length + " types") : null);
+  }
+
   // how it was paid
   const paid = [...sum.byMethod.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   if (paid.length > 1) {
@@ -1624,7 +1673,7 @@ function renderMonth() {
     owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: openAccounts }, h("span", { class: "badge" }, icon("flag")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Debt left"), h("span", { class: "t2", id: "mDebtSub" }, h("span", {}, paidIn > 0 ? C.fmt(paidIn, D.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mDebtAmt" }, C.fmt(D.balance, D.cur, true)), D.missing ? null : altFrom(D.balance, D.cur, true)),
-      h("span", { class: "bar", style: "width:" + Math.max(0, Math.min(100, (1 - D.balance / D.original) * 100)) + "%" })));
+      D.balance < D.original * 0.995 ? h("span", { class: "bar", style: "width:" + Math.max(0, Math.min(100, (1 - D.balance / D.original) * 100)) + "%" }) : null));
   }
   if (K) {
     let cardPaid = 0;
@@ -1649,23 +1698,10 @@ function renderMonth() {
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Cash on hand"), h("span", { class: "t2", id: "mCashSub" }, h("span", {}, KH.missing ? "Set the euro rate to count every wallet" : dr.n ? C.fmt(dr.sum, KH.cur, true) + " withdrawn in " + C.monthName(key) : "Nothing withdrawn in " + C.monthName(key)))),
       h("span", { class: "amt" }, h("span", { id: "mCashAmt" }, C.fmt(KH.total, KH.cur, true)), KH.missing ? null : altFrom(KH.total, KH.cur, true))));
   }
-  if (owed.length) out.push(h("div", { class: "group" }, owed));
+  if (owed.length) out.push(h("div", { class: "group wrap", id: "mOwed" }, owed));
 
-  // by type, largest first
-  const types = [...sum.byType.entries()].sort((a, b) => b[1] - a[1]);
-  const max = types.length ? types[0][1] : 0;
-  if (sum.count === 0) {
-    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null));
-  } else {
-    out.push(section("By type"), hasPrev ? h("p", { class: "cap", style: "margin:-8px 2px 0" }, "Arrows compare with " + C.monthName(prevKey) + (isCur ? " up to day " + day + "." : ".")) : null,
-      h("div", { class: "group", id: "mTypes" }, types.map(([id, v]) => {
-        const t = typeOf(id);
-        const diff = hasPrev ? (cmp.byType.get(id) || 0) - (prev.byType.get(id) || 0) : 0;
-        const sub = Math.abs(diff) >= 1 ? h("span", { class: "t2" }, icon(diff > 0 ? "up" : "down", diff > 0 ? "up" : "down"), h("span", {}, C.fmt(Math.abs(diff), cur, true) + (diff > 0 ? " more" : " less"))) : null;
-        return h("button", { class: "row", type: "button", onclick: () => { S.listType = id; S.listMethod = "all"; go("list"); } },
-          h("span", { class: "badge" }, icon(t.icon)), h("span", { class: "nm" }, h("span", { class: "t1" }, t.name), sub), h("span", { class: "amt" }, C.fmt(v, cur, true), altOk ? altSpan(sumO.byType.get(id) || 0, other, true) : null),
-          h("span", { class: "bar", style: "width:" + (max > 0 ? Math.max(1, (v / max) * 100) : 0) + "%" }));
-      })));
+  // the last few, at the end
+  if (sum.count > 0) {
     const latest = txs.filter((t) => C.monthKey(t.date) === key).slice(0, 5);
     out.push(section("Latest", h("button", { class: "link", type: "button", onclick: () => { S.listType = "all"; S.listMethod = "all"; go("list"); } }, "All expenses")),
       h("div", { class: "group", id: "mLatest" }, latest.map((t) => txRow(t, today, true))));
@@ -1861,11 +1897,11 @@ function drawBars(host, o) {
     svg.append(sv("line", { x1: L, x2: W - G, y1: ry, y2: ry, class: "ref" }));
     svg.append(sv("text", { x: W - G, y: ry - 6, "text-anchor": "end", class: "halo" }, o.ref.name), sv("text", { x: W - G, y: ry + 15, "text-anchor": "end", class: "halo" }, o.ref.label));
   }
-  const hit = sv("rect", { class: "hit", x: L, y: 0, width: pw, height: H, fill: "transparent", tabindex: 0, role: "slider", "aria-label": o.label, "aria-valuemin": 1, "aria-valuemax": n });
+  const hit = sv("rect", { class: "hit", x: L, y: 0, width: pw, height: H, fill: "transparent", tabindex: 0, role: "slider", "aria-label": o.label, "aria-valuemin": 0, "aria-valuemax": n, "aria-valuenow": 0, "aria-valuetext": "Nothing selected" });
   let cur = o.sel;
   const apply = (i, tell) => {
     cur = i;
-    if (i == null) { hi.setAttribute("visibility", "hidden"); hit.removeAttribute("aria-valuenow"); hit.removeAttribute("aria-valuetext"); }
+    if (i == null) { hi.setAttribute("visibility", "hidden"); hit.setAttribute("aria-valuenow", 0); hit.setAttribute("aria-valuetext", "Nothing selected"); }
     else { hi.setAttribute("visibility", "visible"); hi.setAttribute("x", L + i * band); hit.setAttribute("aria-valuenow", i + 1); hit.setAttribute("aria-valuetext", o.aria(i)); }
     if (tell) o.onSel(i);
   };
@@ -1918,10 +1954,10 @@ function drawBalance(host, o) {
   const cross = sv("line", { class: "cross", y1: T - 4, y2: base, visibility: "hidden" });
   svg.append(cross, sv("circle", { class: "dot", cx: x(dNow), cy: y(now), r: 5 }));
   const at = (day) => { let b = pts[0].balance; for (const p of pts) { if (C.dayNum(p.date) <= day) b = p.balance; else break; } return b; };
-  const hit = sv("rect", { class: "hit", x: L, y: 0, width: pw, height: H, fill: "transparent", tabindex: 0, role: "slider", "aria-label": o.label, "aria-valuemin": 1, "aria-valuemax": pts.length });
+  const hit = sv("rect", { class: "hit", x: L, y: 0, width: pw, height: H, fill: "transparent", tabindex: 0, role: "slider", "aria-label": o.label, "aria-valuemin": 1, "aria-valuemax": pts.length, "aria-valuenow": pts.length, "aria-valuetext": "Today: " + o.money(now) });
   let idx = null;
   const show = (day) => {
-    if (day == null) { cross.setAttribute("visibility", "hidden"); hit.removeAttribute("aria-valuetext"); o.onPick(null); return; }
+    if (day == null) { cross.setAttribute("visibility", "hidden"); hit.setAttribute("aria-valuetext", "Today: " + o.money(now)); o.onPick(null); return; }
     cross.setAttribute("visibility", "visible"); cross.setAttribute("x1", x(day)); cross.setAttribute("x2", x(day));
     const est = day > dNow && dEta;
     const v = est ? now * (1 - (day - dNow) / (dEta - dNow)) : at(Math.min(day, dNow));
@@ -1945,6 +1981,8 @@ function drawBalance(host, o) {
 // the open card can be dragged down, or the pile under it tapped, to put it back.
 const W = { sel: null, cards: new Map(), order: [], accts: new Map(), w: 0, h: 0, x: 0, drag: null, noClick: false, shown: undefined, release: null };
 const PEEK = 62, PILE = 9;
+// How far apart the edges in the pile under an open card lie: closer when there are many, so what belongs to the card stays in reach.
+const pileGap = () => Math.min(PILE, 36 / Math.max(1, W.order.length - 2));
 
 function accounts() {
   const key = C.monthKey(todayStr());
@@ -1973,13 +2011,14 @@ function cardFace(a) {
   } else if (a.held) {
     amount = C.fmt(a.tl.balance, a.currency, true); kind = a.kind === "cash" ? "Cash, on hand" : "Bank account, balance"; lab = "Spent in " + mon; big = C.fmt(a.spent, a.currency, true);
   } else {
-    amount = C.fmt(a.spent, a.currency, true); kind = KIND_NAME[a.kind] + ", spent in " + mon; lab = "Expenses in " + mon; big = String(a.count);
+    // nothing set yet: what was spent stays at the foot of the card, never where the others show what they hold
+    amount = null; kind = KIND_NAME[a.kind]; lab = "Spent in " + mon; big = C.fmt(a.spent, a.currency, true);
   }
   if (a.cb && a.cb.earned > 0.004) tag = "+" + C.fmt(a.cb.earned, a.currency) + " back";
   // the amount on the card's top line, in the other currency at today's rate
-  const shown = a.kind === "loan" || a.kind === "credit" || a.held ? a.tl.balance : a.spent, other = otherCur(a.currency), av = a.skipped ? null : C.convert(shown, a.currency, other, S.rate);
+  const other = otherCur(a.currency), av = a.skipped || amount == null ? null : C.convert(a.tl.balance, a.currency, other, S.rate);
   return h("div", { class: "wc" },
-    h("div", {}, h("div", { class: "wc-top" }, h("span", { class: "wc-name" }, a.name), h("span", { class: "wc-amt" }, amount)),
+    h("div", {}, h("div", { class: "wc-top" }, h("span", { class: "wc-name" }, a.name), h("span", { class: "wc-amt" + (amount == null ? " none" : "") }, amount == null ? "No balance yet" : amount)),
       h("div", { class: "wc-kind" }, h("span", {}, kind), av == null ? null : h("span", { class: "wc-alt" }, "(" + C.fmt(av, other, true) + ")"))),
     h("div", { class: "wc-mid" }, a.kind === "cash" || a.kind === "loan" ? icon(a.kind === "cash" ? "cash" : "flag") : h("span", { class: "wc-chip" })),
     h("div", {}, h("div", { class: "wc-bot" }, h("div", {}, h("div", { class: "wc-lab" }, lab), h("div", { class: "wc-big" }, big)), tag ? h("span", { class: "wc-tag" }, tag) : null), prog));
@@ -1988,7 +2027,7 @@ function cardLabel(a) {
   if (a.kind === "loan") return a.name + ", loan, " + C.fmt(a.tl.balance, a.currency, true) + " left to pay";
   if (a.kind === "credit") return a.name + ", credit card, " + C.fmt(a.tl.balance, a.currency, true) + " owed";
   if (a.held) return a.name + (a.kind === "cash" ? ", cash, " : ", bank account, ") + C.fmt(a.tl.balance, a.currency, true) + (a.kind === "cash" ? " on hand" : " balance");
-  return a.name + ", " + KIND_NAME[a.kind].toLowerCase() + ", " + C.fmt(a.spent, a.currency, true) + " spent this month";
+  return a.name + ", " + KIND_NAME[a.kind].toLowerCase() + ", no balance yet, " + C.fmt(a.spent, a.currency, true) + " spent this month";
 }
 function targets() {
   const t = new Map();
@@ -1996,14 +2035,14 @@ function targets() {
   W.order.forEach((id, i) => {
     if (!W.sel) t.set(id, { y: i * PEEK, s: 1, z: i });
     else if (id === W.sel) t.set(id, { y: 0, s: 1, z: 100 });
-    else t.set(id, { y: W.h + 14 + j * PILE, s: 0.94, z: j++ });
+    else t.set(id, { y: W.h + 14 + j * pileGap(), s: 0.94, z: j++ });
   });
   return t;
 }
 function stackHeight() {
   const n = W.order.length;
   if (!n) return 0;
-  return W.sel ? W.h + (n > 1 ? 14 + (n - 2) * PILE + 30 : 0) + 4 : (n - 1) * PEEK + W.h + 4;
+  return W.sel ? W.h + (n > 1 ? 14 + (n - 2) * pileGap() + 30 : 0) + 4 : (n - 1) * PEEK + W.h + 4;
 }
 function makeCard(id) {
   const el = h("button", { class: "wcard", type: "button" });
@@ -2036,7 +2075,7 @@ function makeCard(id) {
       if (oid === id) return;
       const o = W.cards.get(oid);
       Anim.drop(o.item);
-      o.y.x = W.h + 14 + j * PILE + (i * PEEK - (W.h + 14 + j * PILE)) * p * 0.35; o.s.x = 0.94 + 0.06 * p * 0.35; o.y.v = o.s.v = 0; o.apply(); j++;
+      const y0 = W.h + 14 + j * pileGap(); o.y.x = y0 + (i * PEEK - y0) * p * 0.35; o.s.x = 0.94 + 0.06 * p * 0.35; o.y.v = o.s.v = 0; o.apply(); j++;
     });
   });
   const end = (e) => {
@@ -2166,24 +2205,37 @@ function overview(accts) {
 }
 
 // ----- net worth -----
-// The parts of it, in the order they are listed. Each has the colour a first account of its kind gets.
+// The parts of it, in the order they are listed, each with the colour it has when its accounts name none.
 const WORTH = {
   bank: { side: "have", name: "In the bank", color: "steel" }, cash: { side: "have", name: "Cash", color: "emerald" },
   loans: { side: "owe", name: "Loans", color: "graphite" }, cards: { side: "owe", name: "Credit cards", color: "navy" },
 };
+// Each part wears the colour most of its accounts have, so that it reads as the same thing as the cards in the stack. When the
+// second part of a side would wear the colour of the first, it is drawn paler.
+function worthLook(items) {
+  const look = {};
+  for (const g in WORTH) {
+    const n = new Map();
+    for (const it of items) if (it.group === g) n.set(it.color, (n.get(it.color) || 0) + 1);
+    const best = [...n].sort((a, b) => b[1] - a[1])[0];
+    look[g] = { color: best ? best[0] : WORTH[g].color, any: n.size > 0 };
+  }
+  for (const [a, b] of [["bank", "cash"], ["loans", "cards"]]) look[b].pale = look[a].any && look[b].any && look[a].color === look[b].color;
+  return look;
+}
 // Every balance FinTrack follows, as histories the core can add up. An account whose amount was never set cannot be counted
 // and is listed apart.
 function worthItems() {
   const items = [], unset = [];
   for (const m of S.methods) {
-    const own = { id: m.id, name: m.name, currency: m.currency };
+    const own = { id: m.id, name: m.name, currency: m.currency, color: m.color };
     if (m.kind === "credit") { const d = cardTimeline(m); items.push({ ...own, side: "owe", group: "cards", start: m.startBalance, since: m.startDate, points: d.tl.points, balance: d.tl.balance, skipped: d.skipped }); continue; }
     const f = heldOf(m);
     if (!f) { unset.push(m); continue; }
     const first = f.tl.points[1];   // the first amount set by hand was there before; money moved into a new account was not
     items.push({ ...own, side: "have", group: m.kind === "cash" ? "cash" : "bank", start: first && first.kind === "balance" ? first.balance : 0, since: f.since, points: f.tl.points, balance: f.tl.balance, skipped: f.skipped });
   }
-  for (const d of S.debts) { const tl = C.timeline(d, S.entries); items.push({ id: d.id, name: d.name, currency: d.currency, side: "owe", group: "loans", start: d.startBalance, since: d.startDate, points: tl.points, balance: tl.balance, skipped: 0 }); }
+  for (const d of S.debts) { const tl = C.timeline(d, S.entries); items.push({ id: d.id, name: d.name, currency: d.currency, color: d.color, side: "owe", group: "loans", start: d.startBalance, since: d.startDate, points: tl.points, balance: tl.balance, skipped: 0 }); }
   return { items, unset };
 }
 function renderWorth() {
@@ -2191,7 +2243,7 @@ function renderWorth() {
   const now = C.netAt(items, null, cur, S.rate), nowO = C.netAt(items, null, other, S.rate), known = items.length > 0;
   const whole = !now.missing && !items.some((it) => it.skipped), altOk = !now.missing && !nowO.missing;
   const ser = whole ? C.netSeries(items, today, cur, S.rate, 12) : [], n = ser.length;
-  const names = (list) => list.map((x) => x.name).join(list.length === 2 ? " and " : ", ");
+  const names = (list) => list.map((x) => x.name).join(", ").replace(/, ([^,]*)$/, " and $1"), look = worthLook(items);
 
   // the headline, and how it moved since the same day a month ago: a salary comes once a month, so comparing with the end of
   // the last month would read as a loss on every day before the next one
@@ -2217,7 +2269,7 @@ function renderWorth() {
       const w = WORTH[g], mine = items.filter((it) => it.group === g), one = mine.length === 1 ? mine[0] : null;
       const sub = one ? (one.name === w.name ? null : one.name) : mine.map((it) => it.name + " " + C.fmt(it.balance, it.currency, true)).join(", ");
       return h("button", { class: "mrow", type: "button", id: "n-" + g, onclick: () => showWallet("accounts", one ? one.id : null) },
-        h("i", { class: "dot", style: mcolor(w) }), h("span", { class: "nm" }, w.name, sub ? h("small", {}, sub) : null),
+        h("i", { class: "dot" + (look[g].pale ? " pale" : ""), style: mcolor(look[g]) }), h("span", { class: "nm" }, w.name, sub ? h("small", {}, sub) : null),
         h("span", { class: "amt" }, C.fmt(now.by.get(g) || 0, cur, true), altOk ? altSpan(nowO.by.get(g) || 0, other, true) : null));
     });
     const add = which === "have" ? unset.map((m) => h("button", { class: "mrow", type: "button", "data-unset": m.id, onclick: () => openForm("bal", { owner: m.id }) },
@@ -2227,7 +2279,7 @@ function renderWorth() {
     return h("div", { class: "plate", id: "n-" + which },
       h("div", { class: "whead" }, h("p", { class: "lab" }, title), h("p", { class: "sum" }, parts.length ? C.fmt(now[which], cur, true) : "\u2013")),
       shown.length ? h("div", { class: "scale", role: "img", "aria-label": shown.map((g) => WORTH[g].name + " " + C.fmt(now.by.get(g), cur, true)).join(", ") },
-        h("div", { class: "split", style: "width:" + Math.max(2, Math.min(100, (now[which] / top) * 100)) + "%" }, shown.map((g) => h("i", { style: mcolor(WORTH[g]) + ";flex:" + now.by.get(g) })))) : null,
+        h("div", { class: "split", style: "width:" + Math.max(2, Math.min(100, (now[which] / top) * 100)) + "%" }, shown.map((g) => h("i", { class: look[g].pale ? "pale" : null, style: mcolor(look[g]) + ";flex:" + now.by.get(g) })))) : null,
       h("div", { class: "mlist" }, rows, add));
   };
   out.push(side("have", "What you have"), side("owe", "What you owe"));
@@ -2304,6 +2356,7 @@ function balanceChart(series, eta, cur, label, minSpan) {
 }
 function detail(a) {
   const today = todayStr(), key = C.monthKey(today), mon = C.monthName(key), cur = a.currency, out = [];
+  let acts = null;   // what can be done with it: first, right under the cards, where the thumb is and nothing covers it
   if (a.kind === "loan") {
     const { debt, tl } = a, proj = C.projection([{ debt, tl }], today, cur, S.rate), bl = C.blocks(debt.original, tl.balance), paid = Math.max(0, debt.original - tl.balance);
     out.push(h("div", { class: "plate", style: "margin-top:14px" },
@@ -2315,7 +2368,7 @@ function detail(a) {
         kv("Paid so far", C.fmt(paid, cur, true), Math.round((paid / debt.original) * 100) + "% of " + C.fmt(debt.original, cur, true), "dPaid"),
         kv("Debt-free at this pace", proj && proj.done ? "Paid off" : proj && proj.eta ? C.monthLabel(proj.eta) : "No date yet",
           proj && proj.done ? "Nothing left to pay." : proj && proj.eta ? "About " + C.fmt(proj.pace, cur, true) + " a month. An estimate." : proj && proj.pace != null ? "The balance has not gone down lately." : "Log a payment to get an estimate.", "dEta"))));
-    out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "dPay", onclick: () => openForm("pay", { owner: a.id }) }, "Log a payment"), h("button", { class: "btn", type: "button", id: "dBal", onclick: () => openForm("bal", { owner: a.id }) }, "Update balance")));
+    acts = (h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "dPay", onclick: () => openForm("pay", { owner: a.id }) }, "Log a payment"), h("button", { class: "btn", type: "button", id: "dBal", onclick: () => openForm("bal", { owner: a.id }) }, "Update balance")));
     const series = C.totalSeries([{ debt, tl }], cur, S.rate);
     if (series.length >= 2) out.push(h("div", { class: "plate", style: "margin-top:14px" }, h("p", { class: "lab" }, "Balance over time"), balanceChart(series, proj && proj.eta && !proj.done ? proj.eta : null, cur, "Loan balance over time. Use the arrow keys to read each recorded balance."),
       proj && proj.eta && !proj.done ? h("div", { class: "legend" }, h("span", {}, "Solid: recorded balance. Dotted: estimate at the current pace.")) : null));
@@ -2347,9 +2400,9 @@ function detail(a) {
         held && a.tl.balance < -0.004 ? h("p", { class: "note", id: cash ? "kNeg" : "bNeg" }, cash ? "More cash went out than came in on record. Log the missing withdrawal, or edit the amount." : "More went out than the balance on record. Edit the balance to match your banking app.") : null,
         held ? skipNote("entry") : null],
       h("div", { class: "kv" }, cells)));
-    if (credit) out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "cPay", onclick: () => openForm("pay", { owner: a.id }) }, "Pay card"), h("button", { class: "btn", type: "button", id: "cBal", onclick: () => openForm("bal", { owner: a.id }) }, "Update balance")));
-    else if (cash) out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "kDraw", onclick: () => openForm("draw", { to: m.id }) }, "Withdraw cash"), h("button", { class: "btn", type: "button", id: "kSet", onclick: () => openForm("bal", { owner: a.id }) }, held ? "Edit amount" : "Set amount")));
-    else out.push(h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "bMove", onclick: () => openForm("move", { from: m.id }) }, "Transfer"), h("button", { class: "btn", type: "button", id: "bSet", onclick: () => openForm("bal", { owner: a.id }) }, held ? "Edit balance" : "Set balance")));
+    if (credit) acts = (h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "cPay", onclick: () => openForm("pay", { owner: a.id }) }, "Pay card"), h("button", { class: "btn", type: "button", id: "cBal", onclick: () => openForm("bal", { owner: a.id }) }, "Update balance")));
+    else if (cash) acts = (h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "kDraw", onclick: () => openForm("draw", { to: m.id }) }, "Withdraw cash"), h("button", { class: "btn", type: "button", id: "kSet", onclick: () => openForm("bal", { owner: a.id }) }, held ? "Edit amount" : "Set amount")));
+    else acts = (h("div", { class: "acts", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", id: "bMove", onclick: () => openForm("move", { from: m.id }) }, "Transfer"), h("button", { class: "btn", type: "button", id: "bSet", onclick: () => openForm("bal", { owner: a.id }) }, held ? "Edit balance" : "Set balance")));
     if (a.tl) {
       const series = [];
       for (const p of a.tl.points) { const last = series[series.length - 1], bal = credit ? p.balance : Math.max(0, p.balance); if (last && last.date === p.date) last.balance = bal; else series.push({ date: p.date, balance: bal }); }
@@ -2370,6 +2423,7 @@ function detail(a) {
       if (outs.length) out.push(h("div", { style: "margin-top:14px;display:grid;gap:10px" }, section("Money in and out"), h("div", { class: "group", id: "bHist" }, outs.slice(0, 20).map((v) => { const side = C.moveSides(v).out; return flowRow(a, side.currency, { id: v.id, kind: v.kind === "transfer" ? "tout" : "wout", date: v.date, amount: side.amount, other: v.to }, today); }))));
     }
   }
+  out.unshift(acts);
   out.push(h("button", { class: "btn wide", type: "button", id: "wEdit", style: "margin-top:14px", onclick: () => openForm("acct", { id: a.id }) }, icon("pencil"), a.kind === "loan" ? "Edit loan" : a.kind === "cash" ? "Name and colour" : a.kind === "debit" ? "Edit account" : "Edit card"));
   return out;
 }
@@ -2437,10 +2491,10 @@ const points = (() => {
       const docs = store.all(), count = Object.keys(docs).length;
       if (!count) return false;
       const p = { id: String(Date.now()).padStart(15, "0") + (kind === "update" ? "u" : "p") + Math.random().toString(36).slice(2, 6), at: Date.now(), day: todayStr(), kind, reason, version: VERSION, count, docs };
-      if (DEMO) { mem.push(p); for (const id of pointsToDrop(mem.map((x) => x.id))) mem.splice(mem.findIndex((x) => x.id === id), 1); return true; }
+      if (DEMO) { mem.push(p); for (const id of pointsToDrop(mem.map((x) => x.id))) mem.splice(mem.findIndex((x) => x.id === id), 1); return p.id; }
       const ok = await run("readwrite", (st, done) => { st.put(p).onsuccess = () => done(true); });
       if (ok) await run("readwrite", (st) => { st.getAllKeys().onsuccess = (e) => { for (const k of pointsToDrop(e.target.result)) st.delete(k); }; });
-      return !!ok;
+      return ok ? p.id : false;
     },
     async list() {
       if (DEMO) return mem.map(meta).reverse();
@@ -2506,7 +2560,7 @@ function askPoint(p) {
 // each written again when it changes. GitHub keeps every earlier version. The access key is typed on this phone,
 // stays in its settings, and is never part of the records, a backup file or the copy.
 const GH_GAP = 1000;   // GitHub asks for a pause between writes
-const Gh = { busy: null, timer: 0, why: null, tick: 0, checked: false, rev: 0, cache: null, step: null };
+const Gh = { busy: null, inbox: null, looked: 0, timer: 0, why: null, tick: 0, checked: false, rev: 0, cache: null, step: null };
 const EMPTY_MARK = C.textMark(C.EMPTY_FILE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // On a developer's own machine the tests point this at a stand-in. Anywhere else it is GitHub and nothing but.
@@ -2662,6 +2716,7 @@ function ghPush(force) {
   const conf = ghConf();
   if (!conf || S.dead || !store) return Promise.resolve(false);
   if (Gh.busy) return Gh.busy;
+  if (Gh.inbox) return Gh.inbox.then(() => ghPush(force));   // GitHub wants one write at a time
   Gh.busy = (async () => {
     let ok = false;
     try {
@@ -2729,10 +2784,73 @@ function ghSoon(ms) {
 function ghStart() {
   if (DEMO || S.dead) return;
   store.onChange(() => { Gh.rev++; ghSoon(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ghNeedsCopy()) ghPush(); } else ghSoon(400); });
-  addEventListener("online", () => ghSoon(400));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ghNeedsCopy()) ghPush(); } else { inboxTake(); ghSoon(400); } });
+  addEventListener("online", () => { inboxTake(); ghSoon(400); });
   Gh.tick = setInterval(() => { if (!document.hidden && ghNeedsCopy()) ghPush(); }, 60000);
+  inboxTake();
   ghSoon(500);
+}
+// ----- changes left in the repository -----
+// The folder "inbox" of the same private repository is the way in for changes prepared elsewhere, such as in a chat with
+// Claude. Each file there is taken in once: a restore point first, then the whole change or none of it, then the file is
+// removed. The month screen says what was done until that is acknowledged, and offers to undo it.
+const IN_DIR = "inbox";
+async function inboxTake() {
+  const conf = ghConf();
+  if (!conf || S.dead || !store || Gh.inbox || ghState().conflict || Date.now() - Gh.looked < 15000) return;
+  Gh.looked = Date.now();
+  while (Gh.busy) await Gh.busy;
+  if (Gh.inbox) return;
+  Gh.inbox = inboxRun(conf).catch((e) => { if (!(e && e.code)) console.error(e); }).finally(() => { Gh.inbox = null; if (ghNeedsCopy()) ghSoon(600); });
+  return Gh.inbox;
+}
+async function inboxRun(conf) {
+  const dir = await ghList(conf, IN_DIR), names = Object.keys(dir || {}).filter((n) => dir[n].type === "file" && /^[\w.-]{1,100}\.json$/.test(n)).sort(), title = {};
+  for (const name of names) {
+    const { sha } = dir[name], done = ls.get("inboxDone", []);
+    title[name] = name;
+    if (done.includes(sha)) continue;   // taken in before, only not removed yet
+    const c = C.cleanChange(await ghRead(conf, IN_DIR + "/" + name));
+    let note = null;
+    if (!c) note = { title: name, bad: true };
+    else {
+      title[name] = c.title;
+      let plan = C.changePlan(c, store.get);
+      if (plan.apply.length) {
+        const point = await points.add("change", "Before: " + c.title);
+        if (!point) return;   // no way back, no change: it stays in the inbox for the next time
+        plan = C.changePlan(c, store.get);   // the records may have moved while the point was written
+        if (plan.apply.length) { await store.batch(plan.apply); note = { title: c.title, paths: plan.apply.map(([p]) => p), point }; }
+      }
+      if (plan.clash.length) note = { title: c.title, clash: true };
+    }
+    ls.set("inboxDone", [...done, sha].slice(-60));
+    if (note) { ls.set("inboxNotes", [...ls.get("inboxNotes", []), note].slice(-10)); renderNotice(); }
+  }
+  for (const name of names) {
+    const r = await ghCall(conf, "/contents/" + IN_DIR + "/" + name, { method: "DELETE", body: { message: "Taken in: " + title[name] + " [FinTrack " + VERSION + "]", sha: dir[name].sha } });
+    if (!r.ok && r.status !== 404) throw ghFail(r);
+    ls.set("inboxDone", ls.get("inboxDone", []).filter((x) => x !== dir[name].sha));   // gone: the same file put there again counts again
+    await sleep(GH_GAP);
+  }
+}
+// What the month screen says about the oldest change not acknowledged yet, or null.
+function inboxSays() {
+  const n = DEMO ? null : ls.get("inboxNotes", [])[0];
+  if (!n) return null;
+  const next = () => { ls.set("inboxNotes", ls.get("inboxNotes", []).slice(1)); renderNotice(); };
+  if (n.bad) return { text: "A file in the inbox of your repository could not be read, so nothing was changed: " + n.title + ".", act: ["OK", next] };
+  if (n.clash) return { text: "A change left in your repository did not fit your records as they are now, so nothing was changed: " + n.title + ".", act: ["OK", next] };
+  return { text: "Changed from your repository: " + n.title + ". " + n.paths.length + (n.paths.length === 1 ? " record." : " records."), act: ["OK", next],
+    alt: n.point ? ["Undo", async () => {
+      try {
+        const docs = await points.get(n.point);
+        if (!docs) { toast("That restore point is no longer there"); return; }
+        await points.add("restore", "Before undoing: " + n.title);
+        await store.batch(n.paths.map((p) => [p, docs[p]]));   // a record the change had added goes away again
+        next(); toast("Undone");
+      } catch (e) { saveFailed(e); }
+    }] : null };
 }
 // What to say about the copy: { text, tone } or null when no repository is connected.
 function ghStatus() {
@@ -2760,6 +2878,7 @@ function ghPaint(force) {
   fill(box, h("h3", {}, "Copy on GitHub"),
     h("p", { class: "cap", id: "ghRepoName" }, conf.repo + " (private)"),
     h("p", { class: "cap" + (s.tone === "bad" ? " bad" : ""), id: "ghStat", role: "status" }, s.text),
+    h("p", { class: "cap" }, "Changes left in its inbox folder are taken in when FinTrack opens, with a restore point first."),
     st.conflict ? h("button", { class: "btn primary wide", type: "button", id: "ghChoose", onclick: () => ghAskChoose() }, "Choose which to keep") : null,
     !st.conflict && (st.err === "auth" || st.err === "denied") ? h("button", { class: "btn primary wide", type: "button", id: "ghRekey", onclick: ghAskConnect }, "Enter a new key") : null,
     h("div", { class: "acts" }, h("button", { class: "btn", type: "button", id: "ghNow", disabled: !!st.conflict, onclick: async () => { const ok = await ghPush(true); toast(ok ? "Copied to GitHub" : "Not copied. " + (ghStatus() || { text: "" }).text); } }, "Copy now"),
@@ -3089,7 +3208,7 @@ function defaultMethod() {
 function openAdd(tx, keep) {
   if (!keep) {
     S.draft = tx
-      ? { id: tx.id, year: tx.year, s: String(tx.amount), cur: tx.currency, note: tx.note, date: tx.date, type: tx.type, rate: tx.rate, createdAt: tx.createdAt, method: methodOf(tx.method) ? tx.method : "", cb: tx.cb, cbFix: tx.cbFix, fix: tx.cbFix != null, fixText: tx.cbFix != null ? String(tx.cbFix) : "", rec: tx.rec || "" }
+      ? { id: tx.id, year: tx.year, s: String(tx.amount), cur: tx.currency, note: tx.note, date: tx.date, dateWas: tx.date, type: tx.type, rate: tx.rate, createdAt: tx.createdAt, method: methodOf(tx.method) ? tx.method : "", cb: tx.cb, cbFix: tx.cbFix, fix: tx.cbFix != null, fixText: tx.cbFix != null ? String(tx.cbFix) : "", rec: tx.rec || "" }
       : { id: null, year: null, s: "", cur: ls.get("cur", "SAR") === "EUR" ? "EUR" : "SAR", note: "", date: todayStr(), type: null, rate: null, createdAt: 0, method: defaultMethod(), force: undefined };
   }
   paintAdd();
@@ -3099,7 +3218,7 @@ function resetDelete() { S.delArmed = false; $("delLbl").textContent = "Delete";
 function paintAdd() {
   const d = S.draft, edit = !!d.id;
   $("addTitle").textContent = edit ? "Edit expense" : "New expense";
-  $("addDate").value = d.date;
+  $("addDate").max = todayStr(); $("addDate").value = d.date;
   $("addNote").value = d.note;
   $("editRow").hidden = !edit;
   resetDelete(); paintAmount(); paintMethods(); paintCb(); paintTypes(); hint();
@@ -3184,6 +3303,10 @@ function press(k) {
   paintAmount(); hint();
   paintCb();
 }
+// A date still to come is a slip of the picker: the entry would come off a balance today and show in no month until then.
+// An entry already dated ahead can be saved again as it is.
+const AHEAD = "That date is still to come. Check the day and the year.";
+const ahead = (date, was) => date > todayStr() && date !== was;
 function needAmount() {
   hint("Enter an amount first");
   const a = $("addAmt");
@@ -3193,6 +3316,7 @@ async function commitAdd(typeId) {
   const d = S.draft, amount = C.entryValue(d.s);
   if (!(amount > 0)) return needAmount();
   if (S.dead) return hint("This copy can't save.");
+  if (ahead(d.date, d.dateWas)) return hint(AHEAD);
   const m = methodOf(d.method);
   const data = { amount, currency: d.cur, type: typeId, note: d.note.trim().slice(0, 60), date: C.isYmd(d.date) ? d.date : todayStr(), rate: S.rate || null, createdAt: Date.now() };
   if (m) { data.method = m.id; data.cb = d.force !== undefined ? d.force : C.cbDefault(m, typeId); ls.set("method", m.id); }
@@ -3216,6 +3340,7 @@ async function commitDraw() {
   const d = S.draft, amount = C.entryValue(d.s);
   if (!(amount > 0)) return needAmount();
   if (S.dead) return hint("This copy can't save.");
+  if (ahead(d.date, d.dateWas)) return hint(AHEAD);
   const wallets = S.methods.filter((x) => x.kind === "cash"), to = wallets.find((x) => x.currency === d.cur) || wallets[0], sel = methodOf(d.method), banks = S.methods.filter((x) => x.kind === "debit");
   if (!to) return hint("Add cash to your wallet first");
   const date = C.isYmd(d.date) ? d.date : todayStr(), m = sel && sel.kind === "debit" ? sel : banks.length === 1 ? banks[0] : null;
@@ -3240,6 +3365,7 @@ async function saveEdit() {
   const d = S.draft, amount = C.entryValue(d.s);
   if (!(amount > 0)) return needAmount();
   if (S.dead) return hint("This copy can't save.");
+  if (ahead(d.date, d.dateWas)) return hint(AHEAD);
   const m = methodOf(d.method);
   const data = { amount, currency: d.cur, type: d.type || "other", note: d.note.trim().slice(0, 60), date: C.isYmd(d.date) ? d.date : todayStr(), rate: d.rate || S.rate || null, createdAt: d.createdAt || Date.now() };
   if (m) {
@@ -3296,6 +3422,8 @@ function owner(id) {
 }
 // The places money can be moved between: bank accounts first, then cash wallets. A credit card is not one of them.
 const moveEnds = () => S.methods.filter((x) => x.kind === "debit").concat(S.methods.filter((x) => x.kind === "cash"));
+// Whether an account, card or loan has no movements yet, so that what it is and its currency can still be changed.
+const untouched = (id) => !S.txs.some((t) => t.method === id) && !S.entries.some((e) => e.debtId === id || e.from === id) && !S.moves.some((v) => v.from === id || v.to === id);
 function openForm(mode, arg) {
   const a = arg || {};
   const f = S.form = { mode, arg: a };
@@ -3306,8 +3434,10 @@ function openForm(mode, arg) {
     f.color = f.rec ? f.rec.color : null;
     f.cur = f.rec ? f.rec.currency : null;
     f.types = new Set(m ? m.cbTypes : []);
+    f.free = !f.rec || untouched(f.rec.id);
+    f.cbOpen = !!m && (m.cbBase > 0 || m.cbHigh > 0);
     f.redo = false;
-    f.vals = { name: f.rec ? f.rec.name : "", bal: "", orig: "", base: m && m.cbBase ? m.cbBase : "", high: m && m.cbHigh ? m.cbHigh : "", cap: m && m.cbCap ? m.cbCap : "" };
+    f.vals = { name: f.rec ? f.rec.name : "", bal: "", orig: d && d.original > d.startBalance ? String(d.original) : "", base: m && m.cbBase ? m.cbBase : "", high: m && m.cbHigh ? m.cbHigh : "", cap: m && m.cbCap ? m.cbCap : "" };
   } else if (mode === "draw") {
     const v = a.id ? S.moves.find((x) => x.id === a.id) : null;
     if (a.id && !v) { S.form = null; return; }
@@ -3342,21 +3472,24 @@ function paintForm() {
   const err = h("p", { class: "err", id: "fErr", role: "alert" });
   body.oninput = () => formErr("");   // a message about a field goes as soon as something is typed
   if (f.mode === "acct") {
-    const edit = !!f.rec, kind = f.kind, loan = kind === "loan", cur = f.cur || (loan ? "EUR" : "SAR"), color = f.color || C.DEFAULT_COLOR[kind], v = f.vals;
+    const edit = !!f.rec, kind = f.kind, loan = kind === "loan", cur = f.cur || (loan ? "EUR" : "SAR"), color = f.color || C.DEFAULT_COLOR[kind], v = f.vals, unit = cur === "EUR" ? "euros" : "riyals", turned = edit && kind === "credit" && f.rec.kind !== "credit";
     title.textContent = edit ? (loan ? "Edit loan" : kind === "cash" ? "Edit cash" : kind === "debit" ? "Edit account" : "Edit card") : "Add to wallet";
     const seg = (items, value, set, label) => h("div", { class: "seg", role: "group", "aria-label": label }, items.map(([val, text]) => h("button", { type: "button", "aria-pressed": String(value === val), "data-v": val, onclick: () => { keepVals(); set(val); paintForm(); } }, text)));
     const used = edit && !loan ? S.txs.filter((t) => t.method === f.rec.id && t.cbFix == null).length : 0;
     fill(body,
-      edit ? null : h("div", { class: "f" }, h("span", {}, "What is it?"), seg([["credit", "Credit"], ["debit", "Bank"], ["cash", "Cash"], ["loan", "Loan"]], kind, (x) => { f.kind = x; f.color = null; f.cur = null; }, "Kind")),
+      edit ? (f.free && !loan ? h("div", { class: "f" }, h("span", {}, "What is it?"), seg([["credit", "Credit"], ["debit", "Bank"], ["cash", "Cash"]], kind, (x) => { f.kind = x; }, "Kind")) : null)
+        : h("div", { class: "f" }, h("span", {}, "What is it?"), seg([["credit", "Credit"], ["debit", "Bank"], ["cash", "Cash"], ["loan", "Loan"]], kind, (x) => { f.kind = x; f.color = null; f.cur = null; }, "Kind")),
       field("Name", h("input", { id: "afName", class: "inp", type: "text", maxLength: 30, autocomplete: "off", value: v.name, placeholder: loan ? "Personal loan" : kind === "cash" ? "Cash" : kind === "credit" ? "Credit card" : "Bank account" })),
       h("div", { class: "f" }, h("span", {}, "Colour"), h("div", { class: "swatches", role: "group", "aria-label": "Colour" }, C.CARD_COLORS.map((c) => h("button", { type: "button", class: cgrad(c), "aria-pressed": String(color === c), "aria-label": c, onclick: () => { keepVals(); f.color = c; paintForm(); } })))),
-      edit ? null : h("div", { class: "f" }, h("span", {}, "Currency"), seg([["SAR", "Riyals"], ["EUR", "Euros"]], cur, (x) => { f.cur = x; }, "Currency")),
-      !edit && kind === "credit" ? field("Owed on it today", numInput("afBal", v.bal), "From your banking app. Leave empty if it is paid off. Spending on the card adds to this; paying it takes it down.") : null,
-      !edit && loan ? field("Balance today", numInput("afBal", v.bal), "What you still owe, from your latest statement.") : null,
-      !edit && kind === "cash" ? field("Cash on hand today (optional)", numInput("afBal", v.bal), "What you have on you. Cash payments then come off it and withdrawals add to it. You can edit it at any time.") : null,
-      !edit && kind === "debit" ? field("Balance today (optional)", numInput("afBal", v.bal), "From your banking app. What you pay from this account, withdraw or transfer then comes off it. You can correct it at any time.") : null,
-      !edit && loan ? field("Original amount (optional)", numInput("afOrig", v.orig), "If part is already paid, enter what you started with so the progress counts it.") : null,
-      kind === "credit" || kind === "debit" ? h("div", { class: "cbedit" }, h("span", { class: "lab", style: "font-weight:600" }, "Cashback (optional)"),
+      f.free ? h("div", { class: "f" }, h("span", {}, "Currency"), seg([["SAR", "Riyals"], ["EUR", "Euros"]], cur, (x) => { f.cur = x; }, "Currency"))
+        : h("p", { class: "cap", id: "afFixed" }, "In " + unit + ". " + (loan ? "The currency" : "What it is and its currency") + " can't change once there are movements."),
+      (!edit || turned) && kind === "credit" ? field("Owed on it today, in " + unit, numInput("afBal", v.bal), "From your banking app. Leave empty if it is paid off. Spending on the card adds to this; paying it takes it down.") : null,
+      !edit && loan ? field("Balance today, in " + unit, numInput("afBal", v.bal), "What you still owe, from your latest statement.") : null,
+      !edit && kind === "cash" ? field("Cash on hand today, in " + unit + " (optional)", numInput("afBal", v.bal), "What you have on you. Cash payments then come off it and withdrawals add to it. You can edit it at any time.") : null,
+      !edit && kind === "debit" ? field("Balance today, in " + unit + " (optional)", numInput("afBal", v.bal), "From your banking app. What you pay from this account, withdraw or transfer then comes off it. You can correct it at any time.") : null,
+      loan ? field("Original amount (optional)", numInput("afOrig", v.orig), "If part is already paid, enter what you started with so the progress counts it.") : null,
+      (kind === "credit" || kind === "debit") && !f.cbOpen ? h("button", { class: "btn wide", type: "button", id: "afCb", onclick: () => { keepVals(); f.cbOpen = true; paintForm(); } }, icon("swap"), "Add cashback") : null,
+      (kind === "credit" || kind === "debit") && f.cbOpen ? h("div", { class: "cbedit" }, h("span", { class: "lab", style: "font-weight:600" }, "Cashback"),
         h("div", { class: "two", style: "grid-template-columns:1fr 1fr" }, field("Usual rate, %", numInput("afBase", v.base, "2.5")), field("Higher rate, %", numInput("afHigh", v.high, "5"))),
         h("div", { class: "f" }, h("span", {}, "Types that earn the higher rate"), h("div", { class: "pick", id: "afTypes" }, S.types.filter((t) => !t.hidden || f.types.has(t.id)).map((t) => h("button", { class: "chip", type: "button", "aria-pressed": String(f.types.has(t.id)), onclick: (e) => { if (f.types.has(t.id)) f.types.delete(t.id); else f.types.add(t.id); e.currentTarget.setAttribute("aria-pressed", String(f.types.has(t.id))); } }, t.name)))),
         field("Monthly cap (optional)", numInput("afCap", v.cap, "No cap"), "The most the card pays back in a month, if it has a limit."),
@@ -3378,7 +3511,7 @@ function paintForm() {
       o.held ? field((o.cash ? "Cash you have now, in " : "Balance now, in ") + unit, numInput("dfAfter", null, held ? String(Math.max(0, held.tl.balance)) : "0"),
         held ? "The records say " + C.fmt(held.tl.balance, o.currency) + (o.cash ? ". Type what you really have; the difference is kept in the history." : ". Type what your banking app shows; the difference is kept in the history.")
           : o.cash ? "Count what you have on you. From now on, cash payments come off it and withdrawals add to it." : "From your banking app. From now on, what you pay from this account, withdraw or transfer comes off it.") : null,
-      field("Date", h("input", { id: "dfDate", class: "inp", type: "date", value: today })),
+      field("Date", h("input", { id: "dfDate", class: "inp", type: "date", max: today, value: today })),
       o.held ? null : pay ? field(o.card ? "Owed after this payment (optional)" : "Balance after this payment (optional)", numInput("dfAfter"), o.card ? "From your banking app. Without it, the whole payment comes off what is owed." : "From your statement. With it, FinTrack works out interest and fees. Without it, the whole payment comes off the balance.")
           : field(o.card ? "Owed on your banking app" : "Balance on your statement", numInput("dfAfter"), o.card ? "Use this whenever the app shows a different amount, for example after cashback or a refund." : "Use this when the bank shows a new balance, for example after interest."),
       err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: pay ? savePay : saveBal }, pay ? "Save payment" : o.cash ? "Save amount" : "Save balance"));
@@ -3402,7 +3535,7 @@ function paintForm() {
       field("Amount, in " + (f.cur === "EUR" ? "euros" : "riyals"), numInput("wfAmt", v.amt)),
       h("div", { class: "f" }, h("span", {}, "Taken from"), pick(banks.concat(extra, [{ id: "", name: "Somewhere else" }]), f.from, (x) => { f.from = x; }, "Taken from", "wfFrom")),
       wallets.length > 1 || (wallets.length === 1 && f.to !== wallets[0].id) ? h("div", { class: "f" }, h("span", {}, "Into"), pick(wallets, f.to, (x) => { f.to = x; if (!f.rec && !f.arg.cur) f.cur = methodOf(x).currency; }, "Into", "wfTo")) : null,
-      field("Date", h("input", { id: "wfDate", class: "inp", type: "date", value: v.date })),
+      field("Date", h("input", { id: "wfDate", class: "inp", type: "date", max: today, value: v.date })),
       h("p", { class: "cap", id: "wfNote" }, src && src.kind === "credit" ? "Not an expense. It adds to your cash on hand, and to what you owe on " + src.name + "." : src ? "Not an expense. It comes off " + src.name + " and adds to your cash on hand; what you then pay in cash is the expense." : "Not an expense. It adds to your cash on hand; what you then pay in cash is the expense."),
       err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: saveDraw }, edit ? "Save changes" : "Save withdrawal"),
       edit ? confirmBtn("Delete this withdrawal", async () => { await store.del("moves/" + f.rec.id); closeSheet(); toast("Withdrawal deleted"); }) : null);
@@ -3421,7 +3554,7 @@ function paintForm() {
       field(both ? "Amount sent, in " + unit(cOut) : "Amount, in " + unit(f.from ? cOut : cIn), numInput("tfAmt", v.sent)),
       both ? field(cross ? "Amount that arrived, in " + unit(cIn) : "Amount that arrived (optional)", numInput("tfGot", v.got, cross ? "0" : "The same"), cross ? null : "Fill it in only if less arrived, for example after a fee.") : null,
       both ? h("p", { class: "cap", id: "tfCost", role: "status" }) : null,
-      field("Date", h("input", { id: "tfDate", class: "inp", type: "date", value: v.tdate })),
+      field("Date", h("input", { id: "tfDate", class: "inp", type: "date", max: today, value: v.tdate })),
       field("Note (optional)", h("input", { id: "tfNote", class: "inp", type: "text", maxLength: 60, autocomplete: "off", value: v.note, placeholder: f.to ? "What it was for" : "Where it went" })),
       h("p", { class: "cap", id: "tfHelp" }, "Not an expense. It moves money between your accounts" + (both ? "." : f.from ? ", or out to somewhere FinTrack does not follow." : ", or in from somewhere FinTrack does not follow.")),
       err, h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: saveMove }, edit ? "Save changes" : "Save transfer"),
@@ -3452,6 +3585,7 @@ function saveMove() {
   if (both && typed && !(got > 0)) return formErr("Check the amount that arrived, or leave it empty.");
   if (both && cOut === cIn && got > sent) return formErr("More arrived than was sent. Check the two amounts.");
   if (!C.isYmd(v.tdate)) return formErr("Pick the date.");
+  if (ahead(v.tdate, edit && f.rec.date)) return formErr(AHEAD);
   // with one end outside there is a single amount, in the currency of the account that is yours
   const cur = both ? cOut : f.from ? cOut : cIn;
   const data = { kind: "transfer", from: f.from || "", to: f.to || "", amount: C.round2(sent), currency: cur, got: C.round2(both && got > 0 ? got : sent), gotCurrency: both ? cIn : cur,
@@ -3465,6 +3599,7 @@ function saveDraw() {
   const f = S.form, amt = C.parseNum(f.vals.amt, true), date = f.vals.date, src = methodOf(f.from);
   if (!(amt > 0)) return formErr("Enter how much cash you took out.");
   if (!C.isYmd(date)) return formErr("Pick the date.");
+  if (ahead(date, f.rec && f.rec.date)) return formErr(AHEAD);
   // The wallet can be gone when a credit card still owes an old withdrawal; then only the card side is left to edit.
   if (!methodOf(f.to) && S.methods.some((x) => x.kind === "cash")) return formErr("Pick where the cash went.");
   const data = { kind: "withdrawal", from: f.from || "", to: f.to, amount: C.round2(amt), currency: f.cur, rate: (f.rec && f.rec.rate) || S.rate || null, date, createdAt: f.rec ? f.rec.createdAt : Date.now() };
@@ -3486,9 +3621,20 @@ function saveAcct() {
   }
   if (edit) {
     const id = f.rec.id;
-    if (loan) return submit(() => store.patch("debts/" + id, { name, color }), "Saved changes");
+    if (loan) {
+      const orig = num(v.orig), start = f.rec.startBalance;
+      if (orig != null && !(orig >= start)) return formErr("The original amount can't be smaller than the balance it was added with, " + C.fmt(start, f.rec.currency) + ".");
+      return submit(() => store.patch("debts/" + id, { name, color, original: C.round2(orig == null ? start : orig), ...(f.free ? { currency: cur } : {}) }), "Saved changes");
+    }
+    const owes = f.free && kind === "credit" && f.rec.kind !== "credit" ? num(v.bal) : null;   // it becomes a credit card: what is owed on it
+    if (owes != null && !(owes >= 0)) return formErr("Check the amount owed today, or leave it empty.");
     return submit(async () => {
-      const changes = [["methods/" + id, { ...store.get("methods/" + id), name, color, ...cb }]];
+      const next = { ...store.get("methods/" + id), name, color, ...cb };
+      if (f.free) {
+        if (kind !== f.rec.kind) { next.kind = kind; next.startBalance = C.round2(owes || 0); next.startDate = today; if (kind === "cash") for (const k of ["cbBase", "cbHigh", "cbTypes", "cbCap"]) delete next[k]; }
+        next.currency = cur;
+      }
+      const changes = [["methods/" + id, next]];
       if (f.redo) {
         const m = C.cleanMethod(id, changes[0][1]);
         for (const t of S.txs) if (t.method === id && t.cbFix == null) { const rate = C.cbDefault(m, norm(t.type)); if (rate !== t.cb) changes.push([txPath(t), { ...stripTx(t), method: id, cb: rate }]); }
@@ -3503,12 +3649,12 @@ function saveAcct() {
     if (!(orig >= bal)) return formErr("The original amount can't be smaller than today's balance.");
     return submit(() => store.set("debts/" + id, { name, currency: cur, color, original: C.round2(orig), startBalance: C.round2(bal), startDate: today, createdAt: now }), "Loan added");
   }
-  const bal = kind === "credit" ? num(v.bal) || 0 : 0, hand = kind === "cash" || kind === "debit" ? num(v.bal) : null;   // `hand`: what a wallet or account holds today
-  if (!(bal >= 0)) return formErr("Check the amount owed today.");
+  const owed = kind === "credit" ? num(v.bal) : null, hand = kind === "cash" || kind === "debit" ? num(v.bal) : null;   // `hand`: what a wallet or account holds today
+  if (owed != null && !(owed >= 0)) return formErr("Check the amount owed today, or leave it empty.");
   if (hand != null && !(hand >= 0)) return formErr(kind === "cash" ? "Check the cash on hand, or leave it empty." : "Check the balance, or leave it empty.");
   const back = S.form.arg.fromAdd;
   if (kind === "credit") ls.set("method", id);   // a new credit card becomes the one offered first
-  const docs = [["methods/" + id, { kind, name, color, currency: cur, ...cb, startBalance: C.round2(bal), startDate: today, createdAt: now }]];
+  const docs = [["methods/" + id, { kind, name, color, currency: cur, ...cb, startBalance: C.round2(owed || 0), startDate: today, createdAt: now }]];
   if (hand != null) docs.push(["debtlog/" + store.id(), { debtId: id, kind: "balance", amount: 0, date: today, balanceAfter: C.round2(hand), createdAt: now + 1 }]);
   const done = kind === "cash" ? "Added" : kind === "debit" ? "Account added" : "Card added";
   submit(() => store.batch(docs), done, back ? () => { if (S.draft) { S.draft.method = id; S.draft.force = undefined; openAdd(null, true); toast(done); } else closeSheet(); } : null);
@@ -3533,6 +3679,7 @@ function savePay() {
   if (!o) return closeSheet();
   if (!(amt > 0)) return formErr("Enter the amount you paid.");
   if (!C.isYmd(date)) return formErr("Pick the payment date.");
+  if (ahead(date)) return formErr(AHEAD);
   if (raw && !(after >= 0)) return formErr("Check the balance after the payment.");
   const data = { debtId: o.id, kind: "payment", amount: C.round2(amt), date, balanceAfter: after == null ? null : C.round2(after), createdAt: Date.now() };
   const from = f.from && methodOf(f.from) ? f.from : "";
@@ -3545,6 +3692,7 @@ function saveBal() {
   if (!o) return closeSheet();
   if (!(after >= 0)) return formErr(o.card ? "Enter what the app shows as owed." : o.cash ? "Enter how much cash you have." : o.held ? "Enter the balance your banking app shows." : "Enter the balance on your statement.");
   if (!C.isYmd(date)) return formErr("Pick the date.");
+  if (ahead(date)) return formErr(AHEAD);
   submit(() => store.set("debtlog/" + store.id(), { debtId: o.id, kind: "balance", amount: 0, date, balanceAfter: C.round2(after), createdAt: Date.now() }), o.cash ? "Cash on hand saved" : "Balance saved");
 }
 
@@ -3738,7 +3886,7 @@ async function pickRestore(file) {
 async function doRestore() {
   const b = S.pendingRestore;
   if (!b || S.dead || DEMO) return;
-  try { await points.add("restore", "Before restoring a backup file"); await store.replaceAll(b.docs); await ensureDefaults(); S.pendingRestore = null; closeSheet(); toast("Backup restored"); } catch (e) { saveFailed(e); }
+  try { await points.add("restore", "Before restoring a backup file"); await store.replaceAll(b.docs); await ensureDefaults(!b.cards); S.pendingRestore = null; closeSheet(); toast("Backup restored"); } catch (e) { saveFailed(e); }
 }
 
 // ---------- notices ----------
@@ -3767,6 +3915,7 @@ function renderNotice() {
   else if (S.dead) msg = "This browser can't keep records on this device, so nothing can be saved. Private browsing is the usual reason.";
   else if (S.install) msg = "To use FinTrack as an app, tap Share (on newer iPhones it is under the three-dot button), then Add to Home Screen. Records added here in Safari stay in Safari.";
   else if (S.ready && ghTrouble()) { const t = ghTrouble(); msg = t.text; act = t.act; }
+  else if (S.ready && inboxSays()) { const n = inboxSays(); msg = n.text; act = n.act; altAct = n.alt; }
   else if (S.ready && backupDue()) {
     const last = ls.get("backupAt", null);
     msg = "Your records live only on this device. " + (C.isYmd(last) ? "Last backup: " + C.dateLong(last) + "." : "No backup yet.");
@@ -3782,16 +3931,18 @@ function renderNotice() {
 
 // ---------- start ----------
 // A first start gets the euro rate of the day this version was built and two plain ways of paying.
-// Cards with cashback are added in the Wallet.
-async function ensureDefaults() {
+// Cards with cashback are added in the Wallet. The two ways of paying are given once: whoever removes them does not get them back.
+// `force` gives them again, for a backup file from before there were any.
+async function ensureDefaults(force) {
   if (DEMO || S.dead) return;
-  const changes = [];
+  const changes = [], some = [...store.mem.keys()].some((k) => k.startsWith("methods/"));
   if (!store.mem.size) changes.push(["meta/settings", START_RATE]);
-  if (![...store.mem.keys()].some((k) => k.startsWith("methods/"))) {
+  if (!some && (force || !ls.get("seeded", false))) {
     const now = Date.now();
     changes.push(["methods/cash", { kind: "cash", name: "Cash", color: "emerald", currency: "SAR", createdAt: now }], ["methods/debit", { kind: "debit", name: "Bank account", color: "steel", currency: "SAR", createdAt: now + 1 }]);
   }
   if (changes.length) await store.batch(changes);
+  ls.set("seeded", true);
 }
 async function boot() {
   if (DEMO) store = makeStore(null, demoSeed());
