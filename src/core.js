@@ -312,8 +312,9 @@ globalThis.Core = (() => {
   }
   // ----- an expense written down outside the app -----
   // One small file for each, in the folder "inbox/expenses" of the same repository, named by the expense's own id; a widget on
-  // the Home Screen writes them. { app, format, kind: "expense", amount, currency, date, type, method, note, at }. The type and
-  // the method are an id or a name, and may be missing; `at` is the moment it was written down.
+  // the Home Screen writes them. { app, format, kind: "expense", amount, currency, date, type, method, methodCurrency, note, at }.
+  // The type and the method are an id or a name, and may be missing; methodCurrency is the currency of the account that pays, when
+  // it is not the expense's own; `at` is the moment it was written down.
   const SENT_FILE = /^([A-Za-z0-9_-]{6,60})\.json$/;
   function cleanSent(id, text) {
     let j;
@@ -321,12 +322,13 @@ globalThis.Core = (() => {
     if (!j || typeof j !== "object" || Array.isArray(j) || j.app !== "FinTrack" || j.format !== 1 || j.kind !== "expense") return null;
     const amount = typeof j.amount === "number" ? round2(j.amount) : NaN, at = Number(j.at), word = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
     if (!(amount > 0 && amount < 1e7) || (j.currency !== "SAR" && j.currency !== "EUR") || !isYmd(j.date)) return null;
-    return { id, amount, currency: j.currency, date: j.date, type: word(j.type, 40), method: word(j.method, 40), note: word(j.note, 60), at: at > 0 && at < 1e14 ? Math.round(at) : 0 };
+    return { id, amount, currency: j.currency, date: j.date, type: word(j.type, 40), method: word(j.method, 40), methodCurrency: j.methodCurrency === "SAR" || j.methodCurrency === "EUR" ? j.methodCurrency : j.currency, note: word(j.note, 60), at: at > 0 && at < 1e14 ? Math.round(at) : 0 };
   }
   // The one of a list (types, or ways of paying) that an id or a name stands for, or null.
   const meant = (list, said) => (said ? list.find((x) => x.id === said) || list.find((x) => x.name.toLowerCase() === said.toLowerCase()) || null : null);
   // What pays for a sent expense: a way of paying by its id or name, or else the first of that kind ("credit", "debit" or
-  // "cash") in the expense's currency. None: null, and the app leaves it open rather than guess.
+  // "cash") in that account's currency, which need not be the expense's: a card in riyals also pays in euros. None: null, and
+  // the app leaves it open rather than guess.
   const paidBy = (list, said, cur) => meant(list, said) || (said ? list.find((x) => x.kind === said && x.currency === cur) : null) || null;
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {

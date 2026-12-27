@@ -853,8 +853,9 @@ globalThis.Core = (() => {
   }
   // ----- an expense written down outside the app -----
   // One small file for each, in the folder "inbox/expenses" of the same repository, named by the expense's own id; a widget on
-  // the Home Screen writes them. { app, format, kind: "expense", amount, currency, date, type, method, note, at }. The type and
-  // the method are an id or a name, and may be missing; `at` is the moment it was written down.
+  // the Home Screen writes them. { app, format, kind: "expense", amount, currency, date, type, method, methodCurrency, note, at }.
+  // The type and the method are an id or a name, and may be missing; methodCurrency is the currency of the account that pays, when
+  // it is not the expense's own; `at` is the moment it was written down.
   const SENT_FILE = /^([A-Za-z0-9_-]{6,60})\.json$/;
   function cleanSent(id, text) {
     let j;
@@ -862,12 +863,13 @@ globalThis.Core = (() => {
     if (!j || typeof j !== "object" || Array.isArray(j) || j.app !== "FinTrack" || j.format !== 1 || j.kind !== "expense") return null;
     const amount = typeof j.amount === "number" ? round2(j.amount) : NaN, at = Number(j.at), word = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
     if (!(amount > 0 && amount < 1e7) || (j.currency !== "SAR" && j.currency !== "EUR") || !isYmd(j.date)) return null;
-    return { id, amount, currency: j.currency, date: j.date, type: word(j.type, 40), method: word(j.method, 40), note: word(j.note, 60), at: at > 0 && at < 1e14 ? Math.round(at) : 0 };
+    return { id, amount, currency: j.currency, date: j.date, type: word(j.type, 40), method: word(j.method, 40), methodCurrency: j.methodCurrency === "SAR" || j.methodCurrency === "EUR" ? j.methodCurrency : j.currency, note: word(j.note, 60), at: at > 0 && at < 1e14 ? Math.round(at) : 0 };
   }
   // The one of a list (types, or ways of paying) that an id or a name stands for, or null.
   const meant = (list, said) => (said ? list.find((x) => x.id === said) || list.find((x) => x.name.toLowerCase() === said.toLowerCase()) || null : null);
   // What pays for a sent expense: a way of paying by its id or name, or else the first of that kind ("credit", "debit" or
-  // "cash") in the expense's currency. None: null, and the app leaves it open rather than guess.
+  // "cash") in that account's currency, which need not be the expense's: a card in riyals also pays in euros. None: null, and
+  // the app leaves it open rather than guess.
   const paidBy = (list, said, cur) => meant(list, said) || (said ? list.find((x) => x.kind === said && x.currency === cur) : null) || null;
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {
@@ -1254,7 +1256,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-27b";
+const VERSION = "2026-12-27c";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -3171,7 +3173,7 @@ async function sentRun(conf) {
   for (const e of sent) {
     if (known.has(e.id)) continue;   // the same expense, sent again because its answer was lost
     const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", date = e.date > today ? today : e.date;
-    const m = e.method ? C.paidBy(S.methods, e.method, e.currency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
+    const m = e.method ? C.paidBy(S.methods, e.method, e.methodCurrency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
     const data = { amount: e.amount, currency: e.currency, type, note: e.note || [ty ? "" : e.type, left].filter(Boolean).join(", ").slice(0, 60), date, rate: S.rate || null, createdAt: e.at || Date.now() };
     if (m) { data.method = m.id; data.cb = C.cbDefault(m, type); }
     changes.push(["tx" + date.slice(0, 4) + "/" + e.id, data]);

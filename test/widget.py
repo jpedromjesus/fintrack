@@ -140,6 +140,18 @@ try:
             check("K the credit card in riyals, with its cashback for the type", (t["w-kind-011"]["method"], t["w-kind-011"]["cb"], t["w-kind-011"]["note"]) == ("m3", 4, ""), t["w-kind-011"])
             check("K cash by its kind, an account in euros by its id", (t["w-kind-012"]["method"], t["w-kind-013"]["method"], t["w-kind-013"]["currency"]) == ("m2", "m4", "EUR"), (t["w-kind-012"], t["w-kind-013"]))
             check("K a card in the other currency does not stand in", "method" not in t["w-kind-014"] and t["w-kind-014"]["note"] == "Paid by credit card", t["w-kind-014"]); c.close()
+            # ---- an expense in euros on a card in riyals: the widget says the card's own currency, so a euro card does not take it
+            EURO = {**CARD, "name": "Old euro card", "color": "copper", "currency": "EUR", "cbHigh": 0, "cbBase": 0, "createdAt": T0}
+            gset(reset=True); c, p = ctx(b); plant(p, {**BASE, "methods/m0": EURO}); go(p); connect(p)
+            slip("w-kind-021", note(10, method="credit", currency="EUR", methodCurrency="SAR")); slip("w-kind-022", note(11, method="credit", currency="EUR", methodCurrency="EUR")); slip("w-kind-023", note(12, method="credit", methodCurrency="EUR")); slip("w-kind-024", note(13, method="m1", currency="EUR", methodCurrency="SAR"))
+            go(p); until(lambda: len(txs(p)) == 4); t = txs(p)
+            check("K euros on the card in riyals stay euros, with that card's cashback and the day's rate", (t["w-kind-021"]["method"], t["w-kind-021"]["currency"], t["w-kind-021"]["amount"], t["w-kind-021"]["cb"], t["w-kind-021"]["rate"], t["w-kind-021"]["note"]) == ("m3", "EUR", 10, 4, 4.02, ""), t["w-kind-021"])
+            check("K the euro card takes what names a euro card, in either currency", (t["w-kind-022"]["method"], t["w-kind-023"]["method"], t["w-kind-023"]["currency"]) == ("m0", "m0", "SAR"), (t["w-kind-022"], t["w-kind-023"]))
+            check("K an account named by its id pays in the other currency too", (t["w-kind-024"]["method"], t["w-kind-024"]["currency"]) == ("m1", "EUR"), t["w-kind-024"])
+            tab(p, "wallet"); named(p, "Card"); w = p.inner_text("body").replace("\u00a0", " "); check("K the card in riyals owes the euros at the day's rate, less the cashback: 40.20 - 1.61", re.search(r"Owed today\s+SR 39\b", w) and "+SR 1.61 back" in w, w[:700]); c.close()
+            gset(reset=True); c, p = ctx(b); plant(p, {**{k: v for k, v in BASE.items() if k != "methods/m3"}, "methods/m0": EURO}); go(p); connect(p)
+            slip("w-kind-031", note(10, method="credit", currency="EUR", methodCurrency="SAR")); go(p); until(lambda: len(txs(p)) == 1); t = txs(p)
+            check("K with only a euro card in FinTrack, the card in riyals is left open", "method" not in t["w-kind-031"] and t["w-kind-031"]["note"] == "Paid by credit card" and until(lambda: toast(p) == "Added from your widget: \u20ac10 in Groceries, with no account yet"), (t["w-kind-031"], toast(p))); c.close()
         if want("SAID"):
             # ---- what a file can say, and what is made of it
             gset(reset=True); c, p = ctx(b); plant(p, BASE); go(p); connect(p)

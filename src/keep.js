@@ -439,7 +439,7 @@ async function sentRun(conf) {
   for (const e of sent) {
     if (known.has(e.id)) continue;   // the same expense, sent again because its answer was lost
     const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", date = e.date > today ? today : e.date;
-    const m = e.method ? C.paidBy(S.methods, e.method, e.currency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
+    const m = e.method ? C.paidBy(S.methods, e.method, e.methodCurrency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
     const data = { amount: e.amount, currency: e.currency, type, note: e.note || [ty ? "" : e.type, left].filter(Boolean).join(", ").slice(0, 60), date, rate: S.rate || null, createdAt: e.at || Date.now() };
     if (m) { data.method = m.id; data.cb = C.cbDefault(m, type); }
     changes.push(["tx" + date.slice(0, 4) + "/" + e.id, data]);
