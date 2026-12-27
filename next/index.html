@@ -983,6 +983,13 @@ globalThis.Core = (() => {
     }
     return { key, total, count, skipped, byDay, cntDay, byType, byMethod };
   }
+  // What the note of each version of the copy says about the month, for a widget that shows it: spending by type and by day as
+  // the month screen adds it up, what was paid on the debts, and until when expenses written down outside the app were taken in.
+  function monthNote(sum, currency, debt, rate, seen) {
+    const types = {}, last = sum.byDay.reduce((a, v, i) => (v > 0 ? i + 1 : a), 0);
+    for (const id of [...sum.byType.keys()].sort()) { const v = round2(sum.byType.get(id)); if (v > 0) types[id] = v; }
+    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0 });
+  }
   function series(txs, endKey, n, display, rate, norm) {
     const out = [];
     for (let i = n - 1; i >= 0; i--) out.push(summarize(txs, addMonths(endKey, -i), display, rate, 0, norm));
@@ -1248,7 +1255,7 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, monthNote, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
@@ -1256,7 +1263,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-27c";
+const VERSION = "2026-12-27d";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1680,6 +1687,12 @@ function debtData() {
   if (!(original > 0)) return null;
   return { cur, tls, original, balance, missing, proj: C.projection(tls, todayStr(), cur, S.rate) };
 }
+// What was paid on them in one month, in the currency they are shown in.
+function paidOnDebts(D, key) {
+  let paid = 0;
+  for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paid += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+  return paid;
+}
 // What `total` a month (else the amount being tried, else the kept plan, else only the monthly payments) does to these debts.
 // `list` holds the debts it can count, `missing` the ones whose rate is not known.
 function planData(total) {
@@ -1826,8 +1839,7 @@ function renderMonth() {
   // what is owed
   const D = debtData(), K = cardsData(), owed = [];
   if (D) {
-    let paidIn = 0;
-    for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paidIn += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+    const paidIn = paidOnDebts(D, key);
     const aim = S.plan && D.balance > 0.004 && (!S.plan.from || S.plan.from <= key) ? C.convert(S.plan.total, S.plan.currency, D.cur, S.rate) : null;   // the plan kept, once it counts
     owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: openPlan }, h("span", { class: "badge" }, icon("flag")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Debt left"), h("span", { class: "t2", id: "mDebtSub" }, h("span", {}, aim ? C.fmt(paidIn, D.cur, true) + " of " + C.fmt(aim, D.cur, true) + " paid in " + C.monthName(key) : paidIn > 0 ? C.fmt(paidIn, D.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
@@ -3016,6 +3028,13 @@ async function ghVersions(conf, page, per) {
   }
   return { list, more: arr.length === size };
 }
+// The line under the note of each version: the month in figures, for a widget, which can read notes but not the records.
+function monthLine() {
+  try {
+    const key = C.monthKey(todayStr()), D = debtData();
+    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0));
+  } catch (e) { console.error(e); return ""; }   // a copy never waits for it
+}
 // Writes to GitHub every file that differs from what it holds. One run at a time; resolves to whether GitHub is now up to date.
 function ghPush(force) {
   const conf = ghConf();
@@ -3039,7 +3058,7 @@ function ghPush(force) {
         Gh.step = [i + 1, plan.length]; ghPaint();
         const mine = await blobSha(f.text), was = tried[f.path] || [], base = files[f.path] ? files[f.path].sha : null;
         if (mine) { tried[f.path] = [...was.filter((x) => x !== mine), mine].slice(-6); ghSet({ tried }); }
-        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]";
+        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]" + monthLine();
         const put = (sha) => ghCall(conf, "/contents/" + f.path, { method: "PUT", slow: true, body: { message, content: b64(f.text), ...(sha ? { sha } : {}) } });
         let r = await put(base), sha = null;
         if (r.status === 409 || r.status === 422 || r.status === 404) {
@@ -3114,11 +3133,11 @@ async function inboxTake() {
 }
 async function inboxRun(conf) {
   Gh.sent = [];
-  const dir = await ghList(conf, IN_DIR);
-  if (!dir) return;
+  const asked = Date.now(), dir = await ghList(conf, IN_DIR);
   let odd = null;
-  await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
-  if (dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  if (dir) await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
+  if (dir && dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  ls.set("sentSeen", asked);   // every expense that was in the folder by then is among the records
   if (odd) throw odd;
 }
 async function changesRun(conf, dir) {

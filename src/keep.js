@@ -282,6 +282,13 @@ async function ghVersions(conf, page, per) {
   }
   return { list, more: arr.length === size };
 }
+// The line under the note of each version: the month in figures, for a widget, which can read notes but not the records.
+function monthLine() {
+  try {
+    const key = C.monthKey(todayStr()), D = debtData();
+    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0));
+  } catch (e) { console.error(e); return ""; }   // a copy never waits for it
+}
 // Writes to GitHub every file that differs from what it holds. One run at a time; resolves to whether GitHub is now up to date.
 function ghPush(force) {
   const conf = ghConf();
@@ -305,7 +312,7 @@ function ghPush(force) {
         Gh.step = [i + 1, plan.length]; ghPaint();
         const mine = await blobSha(f.text), was = tried[f.path] || [], base = files[f.path] ? files[f.path].sha : null;
         if (mine) { tried[f.path] = [...was.filter((x) => x !== mine), mine].slice(-6); ghSet({ tried }); }
-        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]";
+        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]" + monthLine();
         const put = (sha) => ghCall(conf, "/contents/" + f.path, { method: "PUT", slow: true, body: { message, content: b64(f.text), ...(sha ? { sha } : {}) } });
         let r = await put(base), sha = null;
         if (r.status === 409 || r.status === 422 || r.status === 404) {
@@ -380,11 +387,11 @@ async function inboxTake() {
 }
 async function inboxRun(conf) {
   Gh.sent = [];
-  const dir = await ghList(conf, IN_DIR);
-  if (!dir) return;
+  const asked = Date.now(), dir = await ghList(conf, IN_DIR);
   let odd = null;
-  await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
-  if (dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  if (dir) await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
+  if (dir && dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  ls.set("sentSeen", asked);   // every expense that was in the folder by then is among the records
   if (odd) throw odd;
 }
 async function changesRun(conf, dir) {

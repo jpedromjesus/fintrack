@@ -81,6 +81,12 @@ function debtData() {
   if (!(original > 0)) return null;
   return { cur, tls, original, balance, missing, proj: C.projection(tls, todayStr(), cur, S.rate) };
 }
+// What was paid on them in one month, in the currency they are shown in.
+function paidOnDebts(D, key) {
+  let paid = 0;
+  for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paid += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+  return paid;
+}
 // What `total` a month (else the amount being tried, else the kept plan, else only the monthly payments) does to these debts.
 // `list` holds the debts it can count, `missing` the ones whose rate is not known.
 function planData(total) {
@@ -227,8 +233,7 @@ function renderMonth() {
   // what is owed
   const D = debtData(), K = cardsData(), owed = [];
   if (D) {
-    let paidIn = 0;
-    for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paidIn += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+    const paidIn = paidOnDebts(D, key);
     const aim = S.plan && D.balance > 0.004 && (!S.plan.from || S.plan.from <= key) ? C.convert(S.plan.total, S.plan.currency, D.cur, S.rate) : null;   // the plan kept, once it counts
     owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: openPlan }, h("span", { class: "badge" }, icon("flag")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Debt left"), h("span", { class: "t2", id: "mDebtSub" }, h("span", {}, aim ? C.fmt(paidIn, D.cur, true) + " of " + C.fmt(aim, D.cur, true) + " paid in " + C.monthName(key) : paidIn > 0 ? C.fmt(paidIn, D.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),

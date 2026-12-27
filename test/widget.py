@@ -197,6 +197,26 @@ try:
             gset(mode="down"); slip("w-odd-0005", note(9)); go(p, 1500); check("D GitHub out of reach: nothing happens", "w-odd-0005" not in txs(p), list(txs(p)))
             gset(mode="ok"); back(p); check("D and coming back to the app takes it in", until(lambda: "w-odd-0005" in txs(p)), list(txs(p)))
             check("D GitHub refused no request header", gstate()["refused"] == [], gstate()["refused"]); c.close()
+        if want("NOTE"):
+            # ---- the line under the note of each version: the month in figures, for a widget to show
+            said = lambda: [json.loads(x["note"]) for x in commits() if x["paths"][0].startswith("data/")]
+            one = lambda **k: {"currency": "SAR", "note": "", "date": TODAY, "rate": 4.02, "createdAt": T0 + 10, **k}
+            LOAN = {"name": "Loan", "currency": "EUR", "original": 5000, "startBalance": 4000, "startDate": "2026-12-01", "createdAt": T0, "color": "plum"}
+            MINE = {**BASE, "debts/d1": LOAN, "debtlog/p1": {"debtId": "d1", "kind": "payment", "amount": 300, "date": TODAY, "balanceAfter": None, "createdAt": T0 + 5}, "debtlog/p0": {"debtId": "d1", "kind": "payment", "amount": 70, "date": "2026-11-15", "balanceAfter": None, "createdAt": T0 - 5},
+                    "tx%s/a" % YEAR: one(amount=40.25, type="eatout"), "tx%s/b" % YEAR: one(amount=10, currency="EUR", type="groceries"), "tx%s/c" % YEAR: one(amount=5, type="gone"), "tx2026/old": one(amount=999, type="travel", date="2026-11-15"),
+                    "moves/m": {"kind": "withdrawal", "from": "m1", "to": "m2", "amount": 500, "currency": "SAR", "rate": 4.02, "date": TODAY, "createdAt": T0 + 6}}
+            gset(reset=True); c, p = ctx(b); plant(p, MINE); go(p); connect(p); n = said()
+            check("N every version of the records says the month in figures, the same in each part", len(n) >= 2 and all(x == n[0] for x in n), n)
+            check("N spending by type, an unknown one as Other; no withdrawal, no debt payment, nothing of another month", n[-1]["types"] == {"eatout": 40.25, "groceries": 40.2, "other": 5} and (n[-1]["month"], n[-1]["currency"], n[-1]["rate"]) == (KEY, "SAR", 4.02), n[-1])
+            check("N the days up to today add up to the same", len(n[-1]["days"]) == today.day and round(sum(n[-1]["days"]), 2) == 85.45, n[-1])
+            w = p.inner_text("body").replace("\u00a0", " "); check("N as the month screen has it, with what was paid on the debts", "SR 85" in text(p, "#mTotal").replace("\u00a0", " ") and "\u20ac300 paid in " + MON in w and (n[-1]["paid"], n[-1]["paidIn"]) == (300, "EUR"), (n[-1], w[:500]))
+            t = time.time() * 1000; slip("w-note-001", note(6)); go(p, 200); until(lambda: inbox() == []); m = said()[-1]
+            check("N with an expense from the folder it says that it looked after that", m["types"]["groceries"] == 46.2 and t <= m["seen"] <= time.time() * 1000, (m, t))
+            gset(mode="deny_write"); slip("w-note-002", note(7)); go(p, 1500); k = lsget(p, "sentSeen"); gset(mode="ok"); go(p); until(lambda: inbox() == []); check("N while the copy could not be written nothing said so; then it has both", said()[-1]["types"]["groceries"] == 53.2 and said()[-1]["seen"] >= k > m["seen"], (said()[-1], k))
+            gset(mode="down"); go(p, 1500); check("N with GitHub out of reach the moment stays", lsget(p, "sentSeen") == said()[-1]["seen"] or lsget(p, "sentSeen") >= k, (lsget(p, "sentSeen"), k)); gset(mode="ok")
+            go(p); p.click("#openSet"); p.wait_for_timeout(600); p.click("#ghHist") if p.locator("#ghHist").count() else p.click("text=Earlier versions"); p.wait_for_timeout(1500); w = p.inner_text("body"); check("N the list of earlier versions shows the words only", MON + " " + YEAR + " expenses" in w and "fintrack" not in w and "{" not in w, w[-900:]); c.close()
+            gset(reset=True); c, p = ctx(b); plant(p, {k: v for k, v in BASE.items() if k != "methods/m3"}, {"display": "EUR"}); go(p); connect(p); n = said()[-1]
+            check("N in the currency chosen in the app, and nothing on debts without any", (n["currency"], n["types"], n["days"], n["paid"], n["paidIn"]) == ("EUR", {}, [], None, None), n); c.close()
         if want("OLD"):
             # ---- the version that is live, still open on the phone when the first expense arrives
             c, p = ctx(b); gset(reset=True); plant(p, BASE); go(p); connect(p); state = p.evaluate("() => Object.fromEntries(Object.entries(localStorage))"); base = docs(p); c.close()

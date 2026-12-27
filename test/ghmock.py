@@ -133,7 +133,7 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 out = {"mode": STATE["mode"], "log": STATE["log"], "refused": STATE["refused"],
                        "repos": {n: {"private": r.private, "files": {p: d.decode() for p, d in r.files.items()},
-                                     "commits": [{k: c[k] for k in ("sha", "message", "date", "paths")} for c in r.commits]} for n, r in STATE["repos"].items()}}
+                                     "commits": [{"sha": c["sha"], "message": c["message"].split("\n")[0], "note": c["message"].partition("\n\n")[2], "date": c["date"], "paths": c["paths"]} for c in r.commits]} for n, r in STATE["repos"].items()}}
             return self.send(200, out)
         if path == "/__set":
             j = json.loads(raw or b"{}")

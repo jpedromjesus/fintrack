@@ -442,6 +442,13 @@ globalThis.Core = (() => {
     }
     return { key, total, count, skipped, byDay, cntDay, byType, byMethod };
   }
+  // What the note of each version of the copy says about the month, for a widget that shows it: spending by type and by day as
+  // the month screen adds it up, what was paid on the debts, and until when expenses written down outside the app were taken in.
+  function monthNote(sum, currency, debt, rate, seen) {
+    const types = {}, last = sum.byDay.reduce((a, v, i) => (v > 0 ? i + 1 : a), 0);
+    for (const id of [...sum.byType.keys()].sort()) { const v = round2(sum.byType.get(id)); if (v > 0) types[id] = v; }
+    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0 });
+  }
   function series(txs, endKey, n, display, rate, norm) {
     const out = [];
     for (let i = n - 1; i >= 0; i--) out.push(summarize(txs, addMonths(endKey, -i), display, rate, 0, norm));
@@ -707,6 +714,6 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, monthNote, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
