@@ -443,11 +443,12 @@ globalThis.Core = (() => {
     return { key, total, count, skipped, byDay, cntDay, byType, byMethod };
   }
   // What the note of each version of the copy says about the month, for a widget that shows it: spending by type and by day as
-  // the month screen adds it up, what was paid on the debts, and until when expenses written down outside the app were taken in.
-  function monthNote(sum, currency, debt, rate, seen) {
+  // the month screen adds it up, what was paid on the debts, until when expenses written down outside the app were taken in, and
+  // the accounts that can pay, in the order of the add form.
+  function monthNote(sum, currency, debt, rate, seen, methods) {
     const types = {}, last = sum.byDay.reduce((a, v, i) => (v > 0 ? i + 1 : a), 0);
     for (const id of [...sum.byType.keys()].sort()) { const v = round2(sum.byType.get(id)); if (v > 0) types[id] = v; }
-    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0 });
+    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0, accounts: (methods || []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, cur: m.currency })) });
   }
   function series(txs, endKey, n, display, rate, norm) {
     const out = [];

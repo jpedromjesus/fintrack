@@ -984,11 +984,12 @@ globalThis.Core = (() => {
     return { key, total, count, skipped, byDay, cntDay, byType, byMethod };
   }
   // What the note of each version of the copy says about the month, for a widget that shows it: spending by type and by day as
-  // the month screen adds it up, what was paid on the debts, and until when expenses written down outside the app were taken in.
-  function monthNote(sum, currency, debt, rate, seen) {
+  // the month screen adds it up, what was paid on the debts, until when expenses written down outside the app were taken in, and
+  // the accounts that can pay, in the order of the add form.
+  function monthNote(sum, currency, debt, rate, seen, methods) {
     const types = {}, last = sum.byDay.reduce((a, v, i) => (v > 0 ? i + 1 : a), 0);
     for (const id of [...sum.byType.keys()].sort()) { const v = round2(sum.byType.get(id)); if (v > 0) types[id] = v; }
-    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0 });
+    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0, accounts: (methods || []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, cur: m.currency })) });
   }
   function series(txs, endKey, n, display, rate, norm) {
     const out = [];
@@ -1263,7 +1264,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-27d";
+const VERSION = "2026-12-27e";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -3032,7 +3033,7 @@ async function ghVersions(conf, page, per) {
 function monthLine() {
   try {
     const key = C.monthKey(todayStr()), D = debtData();
-    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0));
+    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0), S.methods);
   } catch (e) { console.error(e); return ""; }   // a copy never waits for it
 }
 // Writes to GitHub every file that differs from what it holds. One run at a time; resolves to whether GitHub is now up to date.

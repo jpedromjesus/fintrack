@@ -51,10 +51,10 @@ An expense is a file of its own in `inbox/expenses/`, named by an id: 6 to 60 le
 The note (commit message) of each version of the copy ends with one line that such a widget can read without opening the records:
 
 ```json
-{"fintrack":1,"month":"2027-01","currency":"SAR","types":{"eatout":120,"groceries":85.5},"days":[0,85.5,0,0,120],"paid":300,"paidIn":"EUR","rate":4.01,"seen":1799120000000}
+{"fintrack":1,"month":"2027-01","currency":"SAR","types":{"eatout":120,"groceries":85.5},"days":[0,85.5,0,0,120],"paid":300,"paidIn":"EUR","rate":4.01,"seen":1799120000000,"accounts":[{"id":"debit","name":"Bank account","kind":"debit","cur":"SAR"}]}
 ```
 
-`types` and `days` are what was spent this month, by type and by day, in the currency the app shows. `paid` is what went to debts in the same month (`null` when there are none). `rate` is riyals for one euro. `seen` is the moment, in milliseconds, up to which expenses left in `inbox/expenses/` are part of these figures.
+`types` and `days` are what was spent this month, by type and by day, in the currency the app shows. `paid` is what went to debts in the same month (`null` when there are none). `rate` is riyals for one euro. `seen` is the moment, in milliseconds, up to which expenses left in `inbox/expenses/` are part of these figures. `accounts` are the ones an expense can be paid with, in the order of the app: `id` goes into `method`, `cur` into `methodCurrency`.
 
 ## Install on an iPhone
 

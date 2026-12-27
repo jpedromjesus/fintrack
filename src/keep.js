@@ -286,7 +286,7 @@ async function ghVersions(conf, page, per) {
 function monthLine() {
   try {
     const key = C.monthKey(todayStr()), D = debtData();
-    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0));
+    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0), S.methods);
   } catch (e) { console.error(e); return ""; }   // a copy never waits for it
 }
 // Writes to GitHub every file that differs from what it holds. One run at a time; resolves to whether GitHub is now up to date.
