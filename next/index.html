@@ -866,6 +866,9 @@ globalThis.Core = (() => {
   }
   // The one of a list (types, or ways of paying) that an id or a name stands for, or null.
   const meant = (list, said) => (said ? list.find((x) => x.id === said) || list.find((x) => x.name.toLowerCase() === said.toLowerCase()) || null : null);
+  // What pays for a sent expense: a way of paying by its id or name, or else the first of that kind ("credit", "debit" or
+  // "cash") in the expense's currency. None: null, and the app leaves it open rather than guess.
+  const paidBy = (list, said, cur) => meant(list, said) || (said ? list.find((x) => x.kind === said && x.currency === cur) : null) || null;
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {
     if (!r || typeof r !== "object") return null;
@@ -1243,7 +1246,7 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
@@ -1251,7 +1254,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-27a";
+const VERSION = "2026-12-27b";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -3167,8 +3170,9 @@ async function sentRun(conf) {
   const known = new Set(S.txs.map((t) => t.id)), today = todayStr();
   for (const e of sent) {
     if (known.has(e.id)) continue;   // the same expense, sent again because its answer was lost
-    const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", m = C.meant(S.methods, e.method) || usualMethod(e.currency), date = e.date > today ? today : e.date;
-    const data = { amount: e.amount, currency: e.currency, type, note: e.note || (ty ? "" : e.type), date, rate: S.rate || null, createdAt: e.at || Date.now() };
+    const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", date = e.date > today ? today : e.date;
+    const m = e.method ? C.paidBy(S.methods, e.method, e.currency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
+    const data = { amount: e.amount, currency: e.currency, type, note: e.note || [ty ? "" : e.type, left].filter(Boolean).join(", ").slice(0, 60), date, rate: S.rate || null, createdAt: e.at || Date.now() };
     if (m) { data.method = m.id; data.cb = C.cbDefault(m, type); }
     changes.push(["tx" + date.slice(0, 4) + "/" + e.id, data]);
   }
@@ -3182,7 +3186,7 @@ function sentSay(changes) {
   const sums = {}, one = changes.length === 1 ? changes[0][1] : null;
   for (const [, d] of changes) sums[d.currency] = (sums[d.currency] || 0) + d.amount;
   const total = Object.keys(sums).sort().reverse().map((c) => C.fmt(C.round2(sums[c]), c).replace(" ", "\u00a0")).join(" and ");   // riyals first; an amount never breaks over two lines
-  toast(one ? "Added from your widget: " + total + " in " + typeOf(one.type).name : "Added " + changes.length + " expenses from your widget: " + total, () => store.batch(changes.map(([p]) => [p, undefined])).catch(saveFailed));
+  toast(one ? "Added from your widget: " + total + " in " + typeOf(one.type).name + (one.method ? "" : ", with no account yet") : "Added " + changes.length + " expenses from your widget: " + total, () => store.batch(changes.map(([p]) => [p, undefined])).catch(saveFailed));
 }
 // Removes the files of the expenses taken in, all in one commit.
 async function sentClear(conf) {

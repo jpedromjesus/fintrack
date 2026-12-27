@@ -438,8 +438,9 @@ async function sentRun(conf) {
   const known = new Set(S.txs.map((t) => t.id)), today = todayStr();
   for (const e of sent) {
     if (known.has(e.id)) continue;   // the same expense, sent again because its answer was lost
-    const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", m = C.meant(S.methods, e.method) || usualMethod(e.currency), date = e.date > today ? today : e.date;
-    const data = { amount: e.amount, currency: e.currency, type, note: e.note || (ty ? "" : e.type), date, rate: S.rate || null, createdAt: e.at || Date.now() };
+    const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", date = e.date > today ? today : e.date;
+    const m = e.method ? C.paidBy(S.methods, e.method, e.currency) : usualMethod(e.currency), left = e.method && !m ? "Paid by " + (e.method === "credit" ? "credit card" : e.method) : "";   // an account FinTrack does not have: left open, and said in the note
+    const data = { amount: e.amount, currency: e.currency, type, note: e.note || [ty ? "" : e.type, left].filter(Boolean).join(", ").slice(0, 60), date, rate: S.rate || null, createdAt: e.at || Date.now() };
     if (m) { data.method = m.id; data.cb = C.cbDefault(m, type); }
     changes.push(["tx" + date.slice(0, 4) + "/" + e.id, data]);
   }
@@ -453,7 +454,7 @@ function sentSay(changes) {
   const sums = {}, one = changes.length === 1 ? changes[0][1] : null;
   for (const [, d] of changes) sums[d.currency] = (sums[d.currency] || 0) + d.amount;
   const total = Object.keys(sums).sort().reverse().map((c) => C.fmt(C.round2(sums[c]), c).replace(" ", "\u00a0")).join(" and ");   // riyals first; an amount never breaks over two lines
-  toast(one ? "Added from your widget: " + total + " in " + typeOf(one.type).name : "Added " + changes.length + " expenses from your widget: " + total, () => store.batch(changes.map(([p]) => [p, undefined])).catch(saveFailed));
+  toast(one ? "Added from your widget: " + total + " in " + typeOf(one.type).name + (one.method ? "" : ", with no account yet") : "Added " + changes.length + " expenses from your widget: " + total, () => store.batch(changes.map(([p]) => [p, undefined])).catch(saveFailed));
 }
 // Removes the files of the expenses taken in, all in one commit.
 async function sentClear(conf) {

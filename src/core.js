@@ -325,6 +325,9 @@ globalThis.Core = (() => {
   }
   // The one of a list (types, or ways of paying) that an id or a name stands for, or null.
   const meant = (list, said) => (said ? list.find((x) => x.id === said) || list.find((x) => x.name.toLowerCase() === said.toLowerCase()) || null : null);
+  // What pays for a sent expense: a way of paying by its id or name, or else the first of that kind ("credit", "debit" or
+  // "cash") in the expense's currency. None: null, and the app leaves it open rather than guess.
+  const paidBy = (list, said, cur) => meant(list, said) || (said ? list.find((x) => x.kind === said && x.currency === cur) : null) || null;
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {
     if (!r || typeof r !== "object") return null;
@@ -702,6 +705,6 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();

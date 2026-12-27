@@ -548,6 +548,10 @@ eq("cleanSent rounds to cents and cuts long words", (() => { const r = C.cleanSe
 eq("cleanSent refuses what is not an expense", ["", "{", "null", "[]", "5", slip({ app: "Other" }), slip({ format: 2 }), slip({ kind: "changes" }), slip({ amount: 0 }), slip({ amount: 0.004 }), slip({ amount: -5 }), slip({ amount: "45" }), slip({ amount: 1e7 }), slip({ currency: "USD" }), slip({ currency: undefined }), slip({ date: "2026-02-30" }), slip({ date: undefined })].map((t) => C.cleanSent("w1", t)), Array(17).fill(null));
 eq("the names an expense file can have", ["w-1.json", "w20261227.json", "abcdef.json", "a.b.c.d.json", "w 12345.json", "w-123456.txt", "x".repeat(61) + ".json", "../w12345.json"].map((n) => C.SENT_FILE.test(n)), [false, true, true, false, false, false, false, false]);
 const some = [{ id: "a1", name: "Main" }, { id: "main", name: "Other one" }];
+{ const pays = [{ id: "debit", kind: "debit", name: "Bank", currency: "SAR" }, { id: "x1", kind: "credit", name: "Euro card", currency: "EUR" }, { id: "x2", kind: "credit", name: "Blue card", currency: "SAR" }, { id: "x3", kind: "credit", name: "Red card", currency: "SAR" }, { id: "x4", kind: "debit", name: "Euro bank", currency: "EUR" }], who = (said, cur) => { const m = C.paidBy(pays, said, cur); return m && m.id; };
+  eq("paidBy: by id, by name, then the first of that kind in that currency", [who("x3", "SAR"), who("red CARD", "SAR"), who("credit", "SAR"), who("credit", "EUR"), who("debit", "SAR")], ["x3", "x3", "x2", "x1", "debit"]);
+  eq("paidBy: an id wins over a kind of the same word", who("debit", "EUR"), "debit");
+  eq("paidBy: nothing that fits, nothing said", [who("cash", "SAR"), who("gone", "SAR"), who("", "SAR"), C.paidBy([], "credit", "SAR")], [null, null, null, null]); }
 eq("meant: by id first, then by name in any case, or nothing", [C.meant(some, "main").id, C.meant(some, "MAIN").id, C.meant(some, "other ONE").id, C.meant(some, "none"), C.meant(some, "")], ["main", "a1", "main", null, null]);
 
 // ----- what a debt costs, and the plan -----

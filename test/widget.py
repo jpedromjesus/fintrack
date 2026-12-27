@@ -128,6 +128,18 @@ try:
             for i in range(40): slip("w-more-%03d" % i, note(1 + i))
             n = len(commits()); go(p, 200); check("M forty of them, all in", until(lambda: len(txs(p)) == 43, 20) and "Added 40 expenses from your widget: SR 820" == toast(p), (len(txs(p)), toast(p)))
             check("M and removed together", until(lambda: inbox() == [], 15) and len(commits()) == n + 2, len(commits()) - n); c.close()
+        if want("KIND"):
+            # ---- the account as the widget says it: an id, or the credit card by its kind, before and after FinTrack has one
+            gset(reset=True); c, p = ctx(b); plant(p, {k: v for k, v in BASE.items() if k != "methods/m3"}); go(p); connect(p)
+            slip("w-kind-001", note(21, method="credit", type="eatout")); go(p); until(lambda: "w-kind-001" in txs(p)); t = txs(p)["w-kind-001"]
+            check("K no credit card in FinTrack yet: no account, never another one, and the note says so", "method" not in t and "cb" not in t and t["note"] == "Paid by credit card", t)
+            check("K the message says so too", until(lambda: toast(p) == "Added from your widget: SR 21 in Eating out, with no account yet"), toast(p))
+            check("K the list opens with it", (p.click('[data-tab="list"]'), p.wait_for_timeout(300), "Paid by credit card" in p.inner_text("body"))[2], p.inner_text("body")[:300]); c.close()
+            gset(reset=True); c, p = ctx(b); plant(p, BASE); go(p); connect(p)
+            slip("w-kind-011", note(22, method="credit", type="groceries")); slip("w-kind-012", note(23, method="cash")); slip("w-kind-013", note(24, method="m4", currency="EUR")); slip("w-kind-014", note(25, method="credit", currency="EUR")); go(p); until(lambda: len(txs(p)) == 4); t = txs(p)
+            check("K the credit card in riyals, with its cashback for the type", (t["w-kind-011"]["method"], t["w-kind-011"]["cb"], t["w-kind-011"]["note"]) == ("m3", 4, ""), t["w-kind-011"])
+            check("K cash by its kind, an account in euros by its id", (t["w-kind-012"]["method"], t["w-kind-013"]["method"], t["w-kind-013"]["currency"]) == ("m2", "m4", "EUR"), (t["w-kind-012"], t["w-kind-013"]))
+            check("K a card in the other currency does not stand in", "method" not in t["w-kind-014"] and t["w-kind-014"]["note"] == "Paid by credit card", t["w-kind-014"]); c.close()
         if want("SAID"):
             # ---- what a file can say, and what is made of it
             gset(reset=True); c, p = ctx(b); plant(p, BASE); go(p); connect(p)
@@ -137,7 +149,7 @@ try:
             check("S no type is Other, and a note is tidied", (t["w-said-02"]["type"], t["w-said-02"]["note"]) == ("other", "Two words"), t["w-said-02"])
             check("S a card named in the file pays, with its cashback for the type", (t["w-said-03"]["method"], t["w-said-03"]["cb"]) == ("m3", 4), t["w-said-03"])
             check("S so does cash, when the file says cash", t["w-said-04"]["method"] == "m2", t["w-said-04"])
-            check("S an unknown card falls back to the usual account", t["w-said-05"]["method"] == "m1", t["w-said-05"])
+            check("S a card FinTrack does not have is left open, and the note says which", "method" not in t["w-said-05"] and "cb" not in t["w-said-05"] and t["w-said-05"]["note"] == "Paid by No such card", t["w-said-05"])
             check("S a day still to come becomes today", t["w-said-06"]["date"] == TODAY, t["w-said-06"])
             check("S with no moment given, it is now", abs(t["w-said-07"]["createdAt"] - time.time() * 1000) < 60000, t["w-said-07"])
             until(lambda: inbox() == [])
