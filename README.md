@@ -11,6 +11,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
 - A Net worth page in the wallet: what you have, what you owe, the difference, and how it moved month by month.
 - With the copy on GitHub on, changes left in the `inbox/` folder of that private repository are taken in when the app opens. A restore point is kept first, and each change can be undone.
+- Expenses written down outside the app, such as by a widget on the Home Screen, are taken in the same way from `inbox/expenses/`.
 - A debt plan: with the yearly rate and the instalment of each loan (or of a card paid off over time), the month you are free of debt for any amount a month, the interest that saves, and what to clear first. The amount can be kept as your plan and followed month by month.
 - A payment on such a debt counts the interest inside it, so the balance goes down by what is really paid off.
 - Every balance on one sheet, to bring them all up to date at once.
@@ -36,6 +37,15 @@ A file in `inbox/` of the private repository, ending in `.json`:
 ```
 
 `was` is what the record held (`null` when there should be none), `set` is what it should hold (`null` removes it). If any record no longer holds what `was` says, nothing is changed and the app says so. The file is removed once it has been taken in.
+
+An expense is a file of its own in `inbox/expenses/`, named by an id: 6 to 60 letters, digits, `-` or `_`, ending in `.json`.
+
+```json
+{ "app": "FinTrack", "format": 1, "kind": "expense", "amount": 12.5, "currency": "SAR", "date": "2027-01-05",
+  "type": "groceries", "method": "credit", "methodCurrency": "SAR", "note": "Bread", "at": 1799120000000 }
+```
+
+`amount`, `currency` (`SAR` or `EUR`) and `date` are needed. `type` and `method` are an id or a name; `method` can also be a kind, `credit`, `debit` or `cash`, for the account of that kind. `methodCurrency` is the currency of that account, when it is not the expense's: a card in riyals can pay in euros. Without a method the app takes the account of the latest expense in that currency. One that the app does not have is left open, and the note says which. `at` is the moment it was written down, in milliseconds. The same id is never taken in twice. The files are removed once the copy holds the expenses.
 
 ## Install on an iPhone
 
