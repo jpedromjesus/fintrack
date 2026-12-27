@@ -310,6 +310,21 @@ globalThis.Core = (() => {
     }
     return { apply: clash.length ? [] : apply, same, clash };
   }
+  // ----- an expense written down outside the app -----
+  // One small file for each, in the folder "inbox/expenses" of the same repository, named by the expense's own id; a widget on
+  // the Home Screen writes them. { app, format, kind: "expense", amount, currency, date, type, method, note, at }. The type and
+  // the method are an id or a name, and may be missing; `at` is the moment it was written down.
+  const SENT_FILE = /^([A-Za-z0-9_-]{6,60})\.json$/;
+  function cleanSent(id, text) {
+    let j;
+    try { j = JSON.parse(text); } catch { return null; }
+    if (!j || typeof j !== "object" || Array.isArray(j) || j.app !== "FinTrack" || j.format !== 1 || j.kind !== "expense") return null;
+    const amount = typeof j.amount === "number" ? round2(j.amount) : NaN, at = Number(j.at), word = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+    if (!(amount > 0 && amount < 1e7) || (j.currency !== "SAR" && j.currency !== "EUR") || !isYmd(j.date)) return null;
+    return { id, amount, currency: j.currency, date: j.date, type: word(j.type, 40), method: word(j.method, 40), note: word(j.note, 60), at: at > 0 && at < 1e14 ? Math.round(at) : 0 };
+  }
+  // The one of a list (types, or ways of paying) that an id or a name stands for, or null.
+  const meant = (list, said) => (said ? list.find((x) => x.id === said) || list.find((x) => x.name.toLowerCase() === said.toLowerCase()) || null : null);
   // A way of paying: a credit card (which carries a balance owed), a bank account with its card ("debit"), or cash.
   function cleanMethod(id, r) {
     if (!r || typeof r !== "object") return null;
@@ -687,6 +702,6 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();

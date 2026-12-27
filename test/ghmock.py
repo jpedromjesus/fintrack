@@ -56,7 +56,7 @@ class Repo:
 
 def fresh():
     return {"repos": {"tester/fintrack-data": Repo(), "tester/second": Repo(), "tester/public-repo": Repo(private=False), "tester/empty": Repo(readme=False), "yourname/fintrack-data": Repo()},
-            "mode": "ok", "lose": 0, "drop": 0, "big": 1024 * 1024, "log": [], "refused": []}
+            "mode": "ok", "lose": 0, "drop": 0, "big": 1024 * 1024, "log": [], "refused": [], "trees": {}, "drafts": {}, "race": None}
 
 
 STATE = fresh()
@@ -120,6 +120,9 @@ class H(BaseHTTPRequestHandler):
     def do_DELETE(self):
         self.route("DELETE")
 
+    def do_PATCH(self):
+        self.route("PATCH")
+
     def route(self, method):
         url = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -149,6 +152,8 @@ class H(BaseHTTPRequestHandler):
                     STATE["repos"][j["repo"]].private = bool(j["private"])
                 if "touch" in j:   # someone else changes a file of the copy
                     t = j["touch"]; STATE["repos"][t["repo"]].commit({t["path"]: t["text"].encode()}, t.get("message", "Edited on github.com"))
+                if "race" in j:   # someone else writes this just before the next commit would become the newest
+                    STATE["race"] = j["race"]
                 if j.get("clearlog"):
                     STATE["log"] = []; STATE["refused"] = []
             return self.send(200, {"ok": True})
@@ -188,6 +193,49 @@ class H(BaseHTTPRequestHandler):
                 per = max(1, min(100, int(q.get("per_page", 30)))); page = max(1, int(q.get("page", 1)))
                 return self.send(200, [{"sha": c["sha"], "commit": {"message": c["message"], "committer": {"name": "tester", "date": c["date"]}, "author": {"name": "tester", "date": c["date"]}}}
                                        for c in hits[(page - 1) * per: page * per]])
+            if rest[:1] == ["git"]:   # docs.github.com: the "Git database" requests, as far as a commit that removes files needs them
+                try:
+                    j = json.loads(raw) if raw else {}
+                except Exception:
+                    return self.send(400, {"message": "Problems parsing JSON"})
+                head = repo.commits[-1]["sha"] if repo.commits else None
+                if method == "GET" and rest[1:] == ["ref", "heads", "main"]:
+                    return self.send(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": head}}) if head else self.send(409, {"message": "Git Repository is empty."})
+                if method == "GET" and rest[1:2] == ["commits"] and len(rest) == 3:
+                    return self.send(200, {"sha": rest[2], "tree": {"sha": "tree-" + rest[2]}}) if repo.tree(rest[2]) is not None else self.send(404, {"message": "Not Found"})
+                if method != "GET" and (not key["write"] or mode in ("deny_write", "deny_delete")):
+                    return self.send(403, {"message": "Resource not accessible by personal access token"})
+                if method == "POST" and rest[1:] == ["trees"]:
+                    base = repo.tree(str(j.get("base_tree", ""))[5:]) if str(j.get("base_tree", "")).startswith("tree-") else None
+                    if base is None or not j.get("tree"):
+                        return self.send(422, {"message": "Invalid tree info"})
+                    gone = []
+                    for e in j["tree"]:
+                        if e.get("mode") != "100644" or e.get("type") != "blob" or e.get("sha", "x") is not None or e.get("path") not in base:
+                            return self.send(422, {"message": "GitRPC::BadObjectState"})   # what GitHub says to removing a file that is not there
+                        gone.append(e["path"])
+                    sha = hashlib.sha1(json.dumps([j["base_tree"], gone]).encode()).hexdigest()
+                    STATE["trees"][sha] = gone
+                    return self.send(201, {"sha": sha})
+                if method == "POST" and rest[1:] == ["commits"]:
+                    if j.get("tree") not in STATE["trees"] or not j.get("message") or not j.get("parents"):
+                        return self.send(422, {"message": "Invalid request."})
+                    sha = hashlib.sha1(json.dumps([j["tree"], j["parents"], j["message"]]).encode()).hexdigest()
+                    STATE["drafts"][sha] = (j["parents"][0], STATE["trees"][j["tree"]], str(j["message"]))
+                    return self.send(201, {"sha": sha})
+                if method == "PATCH" and rest[1:] == ["refs", "heads", "main"]:
+                    if STATE["race"]:
+                        t, STATE["race"] = STATE["race"], None
+                        repo.commit({t["path"]: t["text"].encode()}, "Written meanwhile")
+                    parent, gone, message = STATE["drafts"].get(j.get("sha"), (None, None, None))
+                    if parent is None:
+                        return self.send(422, {"message": "Object does not exist"})
+                    if parent != repo.commits[-1]["sha"]:
+                        return self.send(422, {"message": "Update is not a fast forward"})
+                    repo.commit({p: None for p in gone}, message)
+                    repo.commits[-1]["sha"] = j["sha"]
+                    return self.send(200, {"ref": "refs/heads/main", "object": {"type": "commit", "sha": j["sha"]}})
+                return self.send(404, {"message": "Not Found"})
             if rest[:1] == ["contents"]:
                 fpath = "/".join(rest[1:])
                 if method == "GET":

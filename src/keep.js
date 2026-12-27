@@ -131,7 +131,7 @@ function askPoint(p) {
 // each written again when it changes. GitHub keeps every earlier version. The access key is typed on this phone,
 // stays in its settings, and is never part of the records, a backup file or the copy.
 const GH_GAP = 1000;   // GitHub asks for a pause between writes
-const Gh = { busy: null, inbox: null, looked: 0, timer: 0, why: null, tick: 0, checked: false, rev: 0, cache: null, step: null };
+const Gh = { busy: null, inbox: null, sent: [], looked: 0, timer: 0, why: null, tick: 0, checked: false, rev: 0, cache: null, step: null };
 const EMPTY_MARK = C.textMark(C.EMPTY_FILE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // On a developer's own machine the tests point this at a stand-in. Anywhere else it is GitHub and nothing but.
@@ -372,11 +372,23 @@ async function inboxTake() {
   Gh.looked = Date.now();
   while (Gh.busy) await Gh.busy;
   if (Gh.inbox) return;
-  Gh.inbox = inboxRun(conf).catch((e) => { if (!(e && e.code)) console.error(e); }).finally(() => { Gh.inbox = null; if (ghNeedsCopy()) ghSoon(600); });
-  return Gh.inbox;
+  const turn = (f) => (Gh.inbox = f(conf).catch((e) => { if (!(e && e.code)) console.error(e); }).finally(() => { Gh.inbox = null; }));
+  await turn(inboxRun);
+  // the files of expenses go only after the copy holds them, so that each is always in one place or the other
+  if (Gh.sent.length) { if (ghNeedsCopy()) await ghPush(); while (Gh.busy) await Gh.busy; if (!ghNeedsCopy() && !Gh.inbox) await turn(sentClear); }
+  if (ghNeedsCopy()) ghSoon(600);
 }
 async function inboxRun(conf) {
-  const dir = await ghList(conf, IN_DIR), names = Object.keys(dir || {}).filter((n) => dir[n].type === "file" && /^[\w.-]{1,100}\.json$/.test(n)).sort(), title = {};
+  Gh.sent = [];
+  const dir = await ghList(conf, IN_DIR);
+  if (!dir) return;
+  let odd = null;
+  await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
+  if (dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  if (odd) throw odd;
+}
+async function changesRun(conf, dir) {
+  const names = Object.keys(dir).filter((n) => dir[n].type === "file" && /^[\w.-]{1,100}\.json$/.test(n)).sort(), title = {};
   for (const name of names) {
     const { sha } = dir[name], done = ls.get("inboxDone", []);
     title[name] = name;
@@ -404,6 +416,61 @@ async function inboxRun(conf) {
     ls.set("inboxDone", ls.get("inboxDone", []).filter((x) => x !== dir[name].sha));   // gone: the same file put there again counts again
     await sleep(GH_GAP);
   }
+}
+// ----- expenses from a widget -----
+// The folder "expenses" inside the inbox holds one small file for each expense written down outside the app. Each becomes an
+// expense like any other, with today's rate and the cashback of its card, and needs no restore point: it can be changed or
+// deleted like the rest, and the message that says it was added can take it back.
+const SENT_DIR = IN_DIR + "/expenses";
+// What pays for an expense that does not say: the account of the latest one in the same currency, cash aside, or else the
+// first account in that currency.
+function usualMethod(cur) {
+  const card = (m) => !!m && m.kind !== "cash", late = S.txs.find((t) => !t.rec && t.currency === cur && card(methodOf(t.method))), last = methodOf(ls.get("method", null));
+  return late ? methodOf(late.method) : card(last) && last.currency === cur ? last : S.methods.find((m) => card(m) && m.currency === cur) || methodOf(defaultMethod());
+}
+async function sentRun(conf) {
+  const dir = (await ghList(conf, SENT_DIR)) || {}, names = Object.keys(dir).filter((n) => dir[n].type === "file" && C.SENT_FILE.test(n)).sort();
+  const done = ls.get("sentDone", []), fresh = names.filter((n) => !done.includes(n)), sent = [], bad = [], changes = [];
+  for (let i = 0; i < fresh.length; i += 6) {   // a few at a time: reading does not need to wait its turn
+    const some = fresh.slice(i, i + 6), texts = await Promise.all(some.map((n) => ghRead(conf, SENT_DIR + "/" + n)));
+    some.forEach((n, k) => { const e = C.cleanSent(n.slice(0, -5), texts[k]); if (e) sent.push(e); else bad.push(n); });
+  }
+  const known = new Set(S.txs.map((t) => t.id)), today = todayStr();
+  for (const e of sent) {
+    if (known.has(e.id)) continue;   // the same expense, sent again because its answer was lost
+    const ty = C.meant(S.types, e.type), type = ty ? ty.id : "other", m = C.meant(S.methods, e.method) || usualMethod(e.currency), date = e.date > today ? today : e.date;
+    const data = { amount: e.amount, currency: e.currency, type, note: e.note || (ty ? "" : e.type), date, rate: S.rate || null, createdAt: e.at || Date.now() };
+    if (m) { data.method = m.id; data.cb = C.cbDefault(m, type); }
+    changes.push(["tx" + date.slice(0, 4) + "/" + e.id, data]);
+  }
+  if (changes.length) await store.batch(changes);
+  ls.set("sentDone", [...done, ...fresh].slice(-500));
+  if (bad.length) { ls.set("inboxNotes", [...ls.get("inboxNotes", []), ...bad.map((title) => ({ title, bad: true }))].slice(-10)); renderNotice(); }
+  Gh.sent = names.map((n) => [n, dir[n].sha]);
+  if (changes.length) sentSay(changes);
+}
+function sentSay(changes) {
+  const sums = {}, one = changes.length === 1 ? changes[0][1] : null;
+  for (const [, d] of changes) sums[d.currency] = (sums[d.currency] || 0) + d.amount;
+  const total = Object.keys(sums).sort().reverse().map((c) => C.fmt(C.round2(sums[c]), c).replace(" ", "\u00a0")).join(" and ");   // riyals first; an amount never breaks over two lines
+  toast(one ? "Added from your widget: " + total + " in " + typeOf(one.type).name : "Added " + changes.length + " expenses from your widget: " + total, () => store.batch(changes.map(([p]) => [p, undefined])).catch(saveFailed));
+}
+// Removes the files of the expenses taken in, all in one commit.
+async function sentClear(conf) {
+  const gone = Gh.sent, n = gone.length, message = "Taken in: " + n + (n === 1 ? " expense" : " expenses") + " [FinTrack " + VERSION + "]";
+  Gh.sent = [];
+  if (n > 1) return ghDrop(conf, gone.map(([name]) => SENT_DIR + "/" + name), message);
+  const r = await ghCall(conf, "/contents/" + SENT_DIR + "/" + gone[0][0], { method: "DELETE", body: { message, sha: gone[0][1] } });
+  if (!r.ok && r.status !== 404) throw ghFail(r);
+}
+// Several files removed in one commit, written on top of the newest one. When something else was written meanwhile, such as one
+// more expense, GitHub refuses it and nothing is removed: the next look does it.
+async function ghDrop(conf, paths, message) {
+  const ask = async (path, body, method) => { const r = await ghCall(conf, path, body ? { method: method || "POST", body } : {}); if (!r.ok) throw ghFail(r); return ghBody(r); };
+  const branch = encodeURI(String((await ask("")).default_branch)), head = (await ask("/git/ref/heads/" + branch)).object.sha, base = (await ask("/git/commits/" + head)).tree.sha;
+  const tree = await ask("/git/trees", { base_tree: base, tree: paths.map((path) => ({ path, mode: "100644", type: "blob", sha: null })) });
+  const made = await ask("/git/commits", { message, tree: tree.sha, parents: [head] });
+  await ask("/git/refs/heads/" + branch, { sha: made.sha, force: false }, "PATCH");
 }
 // What the month screen says about the changes not acknowledged yet, the newest first, so that undoing one after another
 // walks back the way they came; or null.
@@ -450,7 +517,7 @@ function ghPaint(force) {
   fill(box, h("h3", {}, "Copy on GitHub"),
     h("p", { class: "cap", id: "ghRepoName" }, conf.repo + " (private)"),
     h("p", { class: "cap" + (s.tone === "bad" ? " bad" : ""), id: "ghStat", role: "status" }, s.text),
-    h("p", { class: "cap" }, "Changes left in its inbox folder are taken in when FinTrack opens, with a restore point first."),
+    h("p", { class: "cap" }, "Expenses from a widget and changes left in its inbox folder are taken in when FinTrack opens, the changes with a restore point first."),
     st.conflict ? h("button", { class: "btn primary wide", type: "button", id: "ghChoose", onclick: () => ghAskChoose() }, "Choose which to keep") : null,
     !st.conflict && (st.err === "auth" || st.err === "denied") ? h("button", { class: "btn primary wide", type: "button", id: "ghRekey", onclick: ghAskConnect }, "Enter a new key") : null,
     h("div", { class: "acts" }, h("button", { class: "btn", type: "button", id: "ghNow", disabled: !!st.conflict, onclick: async () => { const ok = await ghPush(true); toast(ok ? "Copied to GitHub" : "Not copied. " + (ghStatus() || { text: "" }).text); } }, "Copy now"),

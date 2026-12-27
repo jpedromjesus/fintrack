@@ -540,6 +540,16 @@ eq("changePlan: a record where none was expected stops it too", C.changePlan(ch2
 eq("changePlan: a removal", [C.changePlan(C.cleanChange(chg([{ path: "tx2026/x1", was: { amount: 5 }, set: null }])), at({ "tx2026/x1": { amount: 5 } })).apply, C.changePlan(C.cleanChange(chg([{ path: "tx2026/x1", was: { amount: 5 }, set: null }])), at({})).same], [[["tx2026/x1", undefined]], 1]);
 eq("changePlan: with nothing said about what was there, it is written over", C.changePlan(C.cleanChange(chg([{ path: "meta/plan", set: { total: 2 } }])), at({ "meta/plan": { total: 1 } })).apply, [["meta/plan", { total: 2 }]]);
 
+// ----- an expense written down outside the app -----
+const slip = (o) => JSON.stringify({ app: "FinTrack", format: 1, kind: "expense", amount: 45.5, currency: "SAR", date: "2026-12-27", ...o });
+eq("cleanSent reads an expense", C.cleanSent("w1", slip({ type: "groceries", method: "m1", note: "  Two \n words ", at: 1797900000000.4 })), { id: "w1", amount: 45.5, currency: "SAR", date: "2026-12-27", type: "groceries", method: "m1", note: "Two words", at: 1797900000000 });
+eq("cleanSent: type, method, note and moment may be missing", C.cleanSent("w1", slip({ currency: "EUR" })), { id: "w1", amount: 45.5, currency: "EUR", date: "2026-12-27", type: "", method: "", note: "", at: 0 });
+eq("cleanSent rounds to cents and cuts long words", (() => { const r = C.cleanSent("w1", slip({ amount: 10.005, note: "x".repeat(99), type: "y".repeat(99), at: "soon" })); return [r.amount, r.note.length, r.type.length, r.at]; })(), [10.01, 60, 40, 0]);
+eq("cleanSent refuses what is not an expense", ["", "{", "null", "[]", "5", slip({ app: "Other" }), slip({ format: 2 }), slip({ kind: "changes" }), slip({ amount: 0 }), slip({ amount: 0.004 }), slip({ amount: -5 }), slip({ amount: "45" }), slip({ amount: 1e7 }), slip({ currency: "USD" }), slip({ currency: undefined }), slip({ date: "2026-02-30" }), slip({ date: undefined })].map((t) => C.cleanSent("w1", t)), Array(17).fill(null));
+eq("the names an expense file can have", ["w-1.json", "w20261227.json", "abcdef.json", "a.b.c.d.json", "w 12345.json", "w-123456.txt", "x".repeat(61) + ".json", "../w12345.json"].map((n) => C.SENT_FILE.test(n)), [false, true, true, false, false, false, false, false]);
+const some = [{ id: "a1", name: "Main" }, { id: "main", name: "Other one" }];
+eq("meant: by id first, then by name in any case, or nothing", [C.meant(some, "main").id, C.meant(some, "MAIN").id, C.meant(some, "other ONE").id, C.meant(some, "none"), C.meant(some, "")], ["main", "a1", "main", null, null]);
+
 // ----- what a debt costs, and the plan -----
 const T1 = { rate: 12, tax: 4, pay: 100, day: 10, end: null, days: false, st: null };
 eq("cleanTerms keeps what a bank states", C.cleanTerms({ rate: "8.25", tax: 4, pay: "210.40", day: 12, end: "2031-06-12", days: 1, st: "16", other: 5 }), { rate: 8.25, tax: 4, pay: 210.4, day: 12, end: "2031-06-12", days: true, st: 16 });
