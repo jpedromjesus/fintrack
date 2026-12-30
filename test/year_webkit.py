@@ -33,7 +33,7 @@ try:
     def tap(sel, wait=0.7): js("const e = document.querySelector(arguments[0]); e.scrollIntoView({block:'center'}); e.click()", sel); time.sleep(wait)
     def tapseg(label): js("[...document.querySelectorAll('#tSeg button')].find((b) => b.textContent === arguments[0]).click()", label); time.sleep(0.7)
     def types(): return js("return [...document.querySelectorAll('#yTypes .row')].map((e) => [e.querySelector('.t1').textContent, e.querySelector('.t2').textContent, e.querySelector('.amt').firstChild.textContent, (e.querySelector('.amt .alt') || {}).textContent || null])")
-    d.get(URL + "manifest.webmanifest")
+    d.get(URL + "sw.js")
     d.execute_async_script("const done = arguments[arguments.length-1]; let n = 0; for (const name of ['fintrack', 'fintrack-points']) { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => { if (++n === 2) done(true); }; }")
     js("localStorage.clear(); localStorage.setItem('fintrack.ver', JSON.stringify('2026-12-21a'))")
     d.execute_async_script("""const docs = arguments[0], done = arguments[arguments.length-1]; const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'); for (const k in docs) t.objectStore('docs').put(docs[k], k); t.oncomplete = () => { r.result.close(); done(true); }; };""", RECORDS)

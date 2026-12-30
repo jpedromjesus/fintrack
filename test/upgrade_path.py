@@ -1,7 +1,7 @@
 """FinTrack: the preview of the new build beside the live one, then the live address moved to the new build,
 served under /fintrack/ as GitHub Pages serves it. Chromium at phone size. The live files are taken from the published
 repository as they are now; the new ones from dist/."""
-import json, os, shutil, subprocess, sys, time
+import glob, hashlib, json, os, shutil, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 import re
 HERE = os.path.dirname(os.path.abspath(__file__)); APP, MADE = os.path.join(os.path.dirname(HERE), "dist"), os.path.join(HERE, "out"); os.makedirs(os.path.join(MADE, "shots", "alt"), exist_ok=True)
@@ -20,14 +20,24 @@ def check(name, cond, detail=""):
 app = SITE + "/fintrack"
 if os.path.isdir(SITE): shutil.rmtree(SITE)
 os.makedirs(app)
-for f in ("index.html", "sw.js", "manifest.webmanifest", ".nojekyll"): shutil.copy(LIVE + "/" + f, app + "/" + f)
+for f in ["index.html", "sw.js", ".nojekyll"] + [os.path.basename(x) for x in glob.glob(LIVE + "/*.webmanifest")]: shutil.copy(LIVE + "/" + f, app + "/" + f)
 shutil.copytree(LIVE + "/icons", app + "/icons")
 os.makedirs(app + "/next")
 shutil.copy(NEW + "/index.html", app + "/next/index.html"); shutil.copytree(NEW + "/icons", app + "/next/icons")
-m = json.load(open(NEW + "/manifest.webmanifest")); m["name"] = "FinTrack preview"; m["short_name"] = "FT preview"
-json.dump(m, open(app + "/next/manifest.webmanifest", "w"), indent=2)
-def go_live_new():
+m = json.load(open(NEW + "/fintrack.webmanifest")); m["name"] = "FinTrack preview"; m["short_name"] = "FT preview"
+json.dump(m, open(app + "/next/fintrack.webmanifest", "w"), indent=2)
+def go_live_new():   # as build.py does it: the icons and the manifest of the earlier version go
     for f in ("index.html", "sw.js"): shutil.copy(NEW + "/" + f, app + "/" + f)
+    for f in glob.glob(app + "/*.webmanifest"): os.remove(f)
+    shutil.copy(NEW + "/fintrack.webmanifest", app); shutil.rmtree(app + "/icons"); shutil.copytree(NEW + "/icons", app + "/icons")
+def sha(path): return hashlib.sha256(open(path, "rb").read()).hexdigest()
+# What the page would put on a Home Screen: the picture its link names, and the ones in its manifest, as the browser gets them.
+FACE = """async () => {
+  const hash = async (u) => { const r = await fetch(u); return r.ok ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))].map((x) => x.toString(16).padStart(2, '0')).join('') : r.status; };
+  const at = (rel) => document.querySelector('link[rel="' + rel + '"]').href, m = at('manifest'), out = { touch: at('apple-touch-icon').split('/').pop() };
+  out.touchSha = await hash(at('apple-touch-icon')); const j = await (await fetch(m)).json(); out.name = j.name; out.icons = {};
+  for (const i of j.icons) out.icons[i.src.split('/').pop()] = await hash(new URL(i.src, m).href);
+  return out; }"""
 
 DOCS = """() => new Promise((res) => { const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs'); const s = t.objectStore('docs'); const out = {}; s.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { out[c.key] = c.value; c.continue(); } }; t.oncomplete = () => { r.result.close(); res(out); }; }; })"""
 POINTS = """() => new Promise((res) => { const r = indexedDB.open('fintrack-points', 1); r.onupgradeneeded = () => r.result.createObjectStore('points', { keyPath: 'id' }); r.onsuccess = () => { const t = r.result.transaction('points'); const q = t.objectStore('points').getAll(); t.oncomplete = () => { r.result.close(); res(q.result); }; }; })"""
@@ -67,6 +77,8 @@ try:
         go(BASE, 1500)
         check("3 the next start opens %s" % NEW_V, ver() == "FinTrack %s, running on its own." % NEW_V, "")
         after = p.evaluate(DOCS)
+        face, pics = p.evaluate(FACE), ["fintrack-192.png", "fintrack-512.png", "fintrack-maskable-512.png"]
+        check("3 even with the earlier worker still answering, the Home Screen would get the new icon", face == {"touch": "fintrack-512.png", "touchSha": sha(NEW + "/icons/fintrack-512.png"), "name": "FinTrack", "icons": {n: sha(NEW + "/icons/" + n) for n in pics}}, face)
         check("3 every record is kept", all(after.get(k) == v for k, v in before.items()), sorted(set(before) ^ set(after)))
         check("3 the expense is still there", p.inner_text("#mTotal") == "SR 45", p.inner_text("#mTotal"))
         pts = p.evaluate(POINTS)

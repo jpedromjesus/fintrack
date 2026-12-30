@@ -37,7 +37,7 @@ POINTS = "() => new Promise((res) => { const r = indexedDB.open('fintrack-points
 def docs(p): return p.evaluate(DOCS)
 def points(p): return p.evaluate(POINTS)
 def plant(p, d, ls=None):
-    p.goto(URL + "manifest.webmanifest"); p.evaluate(PLANT, d)
+    p.goto(URL + "sw.js"); p.evaluate(PLANT, d)
     if ls: p.evaluate("(o) => { for (const k in o) localStorage.setItem('fintrack.' + k, JSON.stringify(o[k])); }", ls)
 def lsget(p, k): return p.evaluate("(k) => { const v = localStorage.getItem('fintrack.' + k); return v == null ? null : JSON.parse(v); }", k)
 def text(p, sel): return p.inner_text(sel).strip()
@@ -224,7 +224,7 @@ try:
         if want("OLD"):
             # ---- the version that is live, still open on the phone when the first expense arrives
             c, p = ctx(b); gset(reset=True); plant(p, BASE); go(p); connect(p); state = p.evaluate("() => Object.fromEntries(Object.entries(localStorage))"); base = docs(p); c.close()
-            c, p = ctx(b); o = "http://localhost:%d/" % OLD_PORT; p.goto(o + "manifest.webmanifest"); p.evaluate(PLANT, base); p.evaluate("(s) => { for (const k in s) localStorage.setItem(k, s[k]); }", state); slip("w-old-0001", note(5)); go(p, 1800, o)
+            c, p = ctx(b); o = "http://localhost:%d/" % OLD_PORT; p.goto(o + "sw.js"); p.evaluate(PLANT, base); p.evaluate("(s) => { for (const k in s) localStorage.setItem(k, s[k]); }", state); slip("w-old-0001", note(5)); go(p, 1800, o)
             v = re.search(r'const VERSION = "([^"]+)"', open(os.path.join(LIVE, "index.html"), encoding="utf-8").read()).group(1)
             if v < "2026-12-27": check("V the version before this one leaves the file where it is", inbox() == ["inbox/expenses/w-old-0001.json"] and docs(p) == base and notice(p) == "", (v, inbox(), notice(p)))
             c.close(); c, p = ctx(b); go(p, 900, URL + "?demo"); gset(clearlog=True); go(p, 1200, URL + "?demo"); check("V demo records never look for expenses", not [x for x in gstate()["log"] if x["method"] != "OPTIONS"], gstate()["log"][:2]); c.close()

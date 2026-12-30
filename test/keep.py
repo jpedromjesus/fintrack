@@ -42,7 +42,7 @@ DOCS = """() => new Promise((res) => { const r = indexedDB.open('fintrack', 1); 
 def docs(p): return p.evaluate(DOCS)
 PLANT = """(docs) => new Promise((res, rej) => { const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'); for (const k in docs) t.objectStore('docs').put(docs[k], k); t.oncomplete = () => { r.result.close(); res(true); }; t.onerror = () => rej(t.error); }; })"""
 def plant(p, d):
-    p.goto(URL + "manifest.webmanifest"); p.evaluate(PLANT, d)
+    p.goto(URL + "sw.js"); p.evaluate(PLANT, d)
 POINTS = """() => new Promise((res) => { const r = indexedDB.open('fintrack-points', 1); r.onupgradeneeded = () => r.result.createObjectStore('points', { keyPath: 'id' }); r.onsuccess = () => { const t = r.result.transaction('points'); const q = t.objectStore('points').getAll(); t.oncomplete = () => { r.result.close(); res(q.result); }; }; })"""
 def points(p): return p.evaluate(POINTS)
 def txs(d): return {k: v for k, v in d.items() if k.startswith("tx")}

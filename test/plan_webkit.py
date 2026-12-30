@@ -48,7 +48,7 @@ try:
     def docs(): return d.execute_async_script(DOCS)
     def go(wait=1.0): d.get(URL); WebDriverWait(d, 15).until(lambda _: js("return !!document.querySelector('#mTotal')")); js("const s = document.createElement('style'); s.textContent = ':root{--safe-t:59px!important;--safe-b:34px!important}'; document.head.append(s)"); time.sleep(wait)
     def named(n): js("[...document.querySelectorAll('#stack .wcard')].find((e) => e.querySelector('.wc-name').textContent === arguments[0]).click()", n); time.sleep(1.1)
-    d.get(URL + "manifest.webmanifest")
+    d.get(URL + "sw.js")
     d.execute_async_script("const done = arguments[arguments.length-1]; let n = 0; for (const name of ['fintrack', 'fintrack-points']) { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => { if (++n === 2) done(true); }; }")
     js("localStorage.clear()")
     d.execute_async_script("const docs = arguments[0], done = arguments[arguments.length-1]; const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'), s = t.objectStore('docs'); for (const k in docs) s.put(docs[k], k); t.oncomplete = () => { r.result.close(); done(true); }; }", BASE)

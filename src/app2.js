@@ -202,7 +202,8 @@ function renderMonth() {
   const types = [...sum.byType.entries()].sort((a, b) => b[1] - a[1]), few = types.length > 6 && !S.typesAll ? types.slice(0, 5) : types;
   const max = types.length ? types[0][1] : 0;
   if (sum.count === 0) {
-    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null));
+    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null,
+      isCur && canBring() ? h("button", { class: "link", type: "button", id: "mBring", onclick: ghBring }, "Bring my records from another FinTrack") : null));
   } else {
     out.push(section("By type"), hasPrev ? h("p", { class: "cap", style: "margin:-8px 2px 0" }, "Arrows compare with " + C.monthName(prevKey) + (isCur ? " up to day " + day + "." : ".")) : null,
       h("div", { class: "group", id: "mTypes" }, few.map(([id, v]) => {

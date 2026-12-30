@@ -530,16 +530,92 @@ function ghPaint(force) {
     !st.conflict && (st.err === "auth" || st.err === "denied") ? h("button", { class: "btn primary wide", type: "button", id: "ghRekey", onclick: ghAskConnect }, "Enter a new key") : null,
     h("div", { class: "acts" }, h("button", { class: "btn", type: "button", id: "ghNow", disabled: !!st.conflict, onclick: async () => { const ok = await ghPush(true); toast(ok ? "Copied to GitHub" : "Not copied. " + (ghStatus() || { text: "" }).text); } }, "Copy now"),
       h("button", { class: "btn", type: "button", id: "ghOlder", onclick: ghAskVersions }, "Earlier versions")),
+    st.conflict || ["auth", "denied", "missing", "public"].includes(st.err) ? null : h("button", { class: "link", type: "button", id: "ghMove", onclick: ghAskMove }, "New icon or phone"),
     h("button", { class: "link", type: "button", id: "ghOff", onclick: ghAskOff }, "Disconnect"));
+}
+// ----- from one FinTrack to another -----
+// Text on the clipboard. Some browsers refuse the first way, so the older one is there behind it.
+async function toClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the older way */ }
+  const t = h("textarea", { readOnly: true, value: text, "aria-hidden": "true", style: "position:fixed;left:0;top:0;opacity:0" });
+  let ok = false;
+  document.body.append(t);
+  try { t.select(); t.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch { /* neither way */ }
+  t.remove();
+  return ok;
+}
+// The side that has the records: it copies its connection, once the repository holds everything entered here.
+function ghAskMove() {
+  const line = () => {
+    const c = ghConf(), prefs = {};
+    for (const k of C.LINK_PREFS) prefs[k] = ls.get(k, null);
+    return C.linkLine(c.repo, c.token, prefs);
+  };
+  const act = async (e) => {
+    const b = e.currentTarget;
+    if (await toClipboard(line())) { b.textContent = "Copied. Now open the new FinTrack"; formErr(""); } else formErr("Nothing was copied. Tap Copy again.");
+  };
+  const ready = async () => {
+    const b = $("ghMoveCopy");
+    b.disabled = true; formErr("");
+    if (ghNeedsCopy()) { b.textContent = "Copying the last changes\u2026"; await ghPush(true); }
+    if (!b.isConnected) return;
+    const late = !ghConf() || ghNeedsCopy();
+    b.disabled = false; b.textContent = late ? "Try again" : "Copy"; b.onclick = late ? ready : act;
+    if (late) formErr("Your last changes are not on GitHub yet, so the new FinTrack would not get them. " + (ghStatus() || { text: "" }).text);
+  };
+  panel("New icon or phone", () => [
+    h("p", { class: "cap" }, "A FinTrack you have just added to the Home Screen, here or on another phone, starts empty. This gives it your connection, and it loads these records from GitHub."),
+    h("ol", { class: "steps" }, h("li", {}, "Tap Copy."), h("li", {}, "Open the new FinTrack, tap Bring my records, then Paste."), h("li", {}, "Once your records are there, delete the old icon.")),
+    h("p", { class: "cap" }, "What is copied holds your access key, so paste it only into FinTrack."),
+    errLine(),
+    h("button", { class: "btn primary wide", type: "button", id: "ghMoveCopy", disabled: true }, "Copy")]);
+  ready();
+}
+// The side that starts empty: nothing entered, no copy connected, and opened as an app, since what Safari keeps stays in Safari.
+const isFresh = () => !S.txs.length && !S.entries.length && !S.moves.length && !S.debts.length && !S.recs.length;
+function canBring() { return !DEMO && !S.dead && !S.install && !ghConf() && isFresh(); }
+// The iPhone asks before a page may read the clipboard, right where the finger was.
+async function ghBring() {
+  let text = "";
+  try { text = await navigator.clipboard.readText(); } catch { /* refused, or nothing there */ }
+  const link = C.readLink(text);
+  if (S.sheet !== "form" || !$("ghKey")) ghAskConnect();
+  if (!link) return formErr((text ? "What was pasted is not from FinTrack." : "Nothing was pasted.") + " In your other FinTrack open Settings, New icon or phone, tap Copy, then come back and tap Paste.");
+  $("ghRepo").value = link.repo; $("ghKey").value = link.key;
+  return ghConnect(link);
+}
+async function ghBrought(theirs, link) {
+  for (const k in link.prefs) ls.set(k, link.prefs[k]);
+  S.display = ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR";
+  await ghLoad(theirs);
+  const n = (label, v) => [h("dt", {}, label), h("dd", {}, String(v))];
+  panel("Your records are here", () => [
+    h("dl", { class: "dl", id: "ghGot" }, n("Accounts and cards", S.methods.length), n("Debts", S.debts.length), n("Expenses", S.txs.length)),
+    h("p", { class: "cap" }, "This FinTrack is connected and copies by itself from now on. You can delete the old icon."),
+    errLine(),
+    h("button", { class: "btn primary wide", type: "button", id: "ghGotOk", onclick: () => { toClipboard("FinTrack"); closeSheet(); } }, "Done")], null);   // the tap also takes the key off the clipboard
+}
+// Puts the records of the copy on this phone in place of its own, which are kept as a restore point.
+async function ghLoad(theirs) {
+  await points.add("restore", "Before loading the copy from GitHub");
+  await store.replaceAll(theirs.docs);
+  ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() });
+  await ensureDefaults();
+  ghSoon(300); renderNotice();
 }
 function ghAskConnect() {
   const conf = ghConf();
   panel(conf ? "New access key" : "Connect a repository", () => [
+    conf ? null : h("button", { class: "btn wide", type: "button", id: "ghPaste", onclick: ghBring }, "Paste from my other FinTrack"),
+    conf ? null : h("p", { class: "cap" }, "In the other one: Settings, New icon or phone, Copy. Without another one, fill these in:"),
     field("Repository", h("input", { id: "ghRepo", class: "inp", type: "text", value: conf ? conf.repo : "", readOnly: !!conf, placeholder: "name/fintrack-data", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 140 }), conf ? "To copy to another repository, disconnect first." : "The private repository that will hold the copy, written as name/repository."),
-    field("Access key", h("input", { id: "ghKey", class: "inp", type: "password", value: "", placeholder: "Paste the key", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 400 }), "A fine-grained key limited to that one repository, with Contents: Read and write. You make it on github.com: Settings, Developer settings, Personal access tokens, Fine-grained tokens. It stays in this phone's settings and is never part of a backup or of the copy."),
-    errLine(), h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: ghConnect }, "Connect")]);
+    field("Access key", h("input", { id: "ghKey", class: "inp", type: "password", value: "", placeholder: "Paste the key", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 4000 }), "A fine-grained key limited to that one repository, with Contents: Read and write. You make it on github.com: Settings, Developer settings, Personal access tokens, Fine-grained tokens. It stays in this phone's settings and is never part of a backup or of the copy."),
+    errLine(), h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: () => ghConnect() }, "Connect")]);
 }
-async function ghConnect() {
+async function ghConnect(given) {
+  const link = given || (ghConf() ? null : C.readLink($("ghKey").value));   // the line can also be pasted by hand into the field of the key
+  if (link) { $("ghRepo").value = link.repo; $("ghKey").value = link.key; }
   const repo = $("ghRepo").value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, ""), token = $("ghKey").value.trim(), b = $("fSave");
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return formErr("Write the repository as name/repository.");
   if (!token) return formErr("Paste the access key.");
@@ -560,6 +636,10 @@ async function ghConnect() {
   if (theirs) {
     // GitHub already holds a copy: nothing is written until it is known to match, or the owner has chosen which records to keep
     if (C.docsMark(theirs.docs) === C.docsMark(store.all())) { ls.set("ghState", { files: theirs.files, at: Date.now() }); ghSoon(300); backToSettings(); toast("Connected. GitHub already holds these records."); return; }
+    if (link && isFresh()) {   // handed over by the other FinTrack, and nothing here to lose: no question to ask
+      ls.set("ghState", { files: theirs.files, conflict: true });   // until they are loaded, nothing of this empty phone is copied over them
+      try { return await ghBrought(theirs, link); } catch { return ghAskChoose(theirs); }
+    }
     ls.set("ghState", { files: theirs.files, conflict: true });
     return ghAskChoose(theirs);
   }
@@ -579,7 +659,7 @@ async function ghAskChoose(given) {
   if (!fail && !theirs) { ghSet({ conflict: false, files: {} }); ghSoon(200); backToSettings(); return; }   // nothing there after all
   if (!fail && C.docsMark(theirs.docs) === C.docsMark(store.all())) { ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() }); ghSoon(200); backToSettings(); toast("The copy on GitHub matches this phone"); renderNotice(); return; }
   if (!fail) { try { const v = await ghVersions(conf, 1, 1); when = v.list.length ? v.list[0].at : NaN; } catch { when = NaN; } }
-  const mine = S.txs.length, fresh = !S.txs.length && !S.entries.length && !S.moves.length && !S.debts.length && !S.recs.length;
+  const mine = S.txs.length, fresh = isFresh();
   // GitHub's files as they are now become the base: whatever differs on this phone is written over them
   const useMine = async (files) => {
     ghSet({ files, conflict: false, err: null, errStatus: null }); Gh.why = "Records from this phone replace the copy";
@@ -606,11 +686,8 @@ async function ghAskChoose(given) {
     h("button", { class: "btn wide" + (fresh ? " primary" : ""), type: "button", id: "ghUseTheirs", onclick: async (e) => {
       const btn = e.currentTarget; btn.disabled = true;
       try {
-        await points.add("restore", "Before loading the copy from GitHub");
-        await store.replaceAll(theirs.docs);
-        ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() });
-        await ensureDefaults();
-        ghSoon(300); backToSettings(); toast("Loaded the records from GitHub"); renderNotice();
+        await ghLoad(theirs);
+        backToSettings(); toast("Loaded the records from GitHub");
       } catch (x) { btn.disabled = false; formErr(x && x.code === "quota_exceeded" ? "Storage on this device is full." : "Couldn't load them. Try again."); }
     } }, "Load GitHub's records onto this phone"),
     fresh ? confirmBtn("Replace GitHub's copy with this empty phone", () => useMine(theirs.files), "cloud")

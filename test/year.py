@@ -38,7 +38,7 @@ def ctx(browser, display="SAR", scheme="light", width=393, records=RECORDS):
     p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     p.on("pageerror", lambda e: errors.append("uncaught: " + str(e)))
     p.clock.set_fixed_time(T)
-    p.goto(URL + "manifest.webmanifest"); p.evaluate(PLANT, records)
+    p.goto(URL + "sw.js"); p.evaluate(PLANT, records)
     p.goto(URL, wait_until="load"); p.wait_for_timeout(900)
     return c, p
 def text(p, sel): return p.inner_text(sel).strip() if p.locator(sel).count() else None

@@ -11,6 +11,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 - The month by type and by day, month-on-month trends, a year view with each month and the average a month, and a debt countdown.
 - A Net worth page in the wallet: what you have, what you owe, the difference, and how it moved month by month.
 - With the copy on GitHub on, changes left in the `inbox/` folder of that private repository are taken in when the app opens. A restore point is kept first, and each change can be undone.
+- A FinTrack added again, under a new icon or on a new phone, starts empty. The first one hands it the connection by copy and paste, and it loads the records from the copy.
 - Expenses written down outside the app, such as by a widget on the Home Screen, are taken in the same way from `inbox/expenses/`.
 - The note of each version of the copy also holds the month in figures, so that such a widget can show where the money went.
 - A debt plan: with the yearly rate and the instalment of each loan (or of a card paid off over time), the month you are free of debt for any amount a month, the interest that saves, and what to clear first. The amount can be kept as your plan and followed month by month.
@@ -22,7 +23,7 @@ A personal expense and debt tracker that runs in the browser and can be added to
 
 This repository holds only the app's code. Every record you enter is stored on your own device, in the browser's database.
 
-Your records never leave the device unless you turn on "Copy on GitHub" in Settings. That copies your records to a private repository of your own, with an access key you type into the app. The key stays in the app's settings on your device. The app refuses a public repository.
+Your records never leave the device unless you turn on "Copy on GitHub" in Settings. That copies your records to a private repository of your own, with an access key you type into the app. The key stays in the app's settings on your device. Only "New icon or phone" in Settings puts it on the clipboard, for another FinTrack of yours; that one takes it off again when it is done. The app refuses a public repository.
 
 To keep the euro rate current, the app asks Frankfurter (api.frankfurter.dev), a free service of central bank rates, for the day's euro to riyal rate. That request names only the two currencies; nothing of your records goes with it.
 
@@ -62,13 +63,15 @@ The note (commit message) of each version of the copy ends with one line that su
 2. Tap Share (on iOS 26 it is under the three-dot button next to the address bar), then Add to Home Screen.
 3. Leave "Open as Web App" on and tap Add.
 
+iPhone keeps the icon of the day it was added. To get a newer one, add the app again beside the old one, tap "New icon or phone" in the old one's Settings, bring the records over, and only then delete the old icon: what it holds goes with it.
+
 ## Files
 
 | File | Purpose |
 |---|---|
 | `index.html` | The whole app: markup, styles and scripts |
 | `sw.js` | Keeps the app available offline |
-| `manifest.webmanifest`, `icons/` | Name and icon for the Home Screen |
+| `fintrack.webmanifest`, `icons/` | Name and icon for the Home Screen, copied from `src/` |
 | `next/` | A preview of the next version. It runs on built-in demo records, stores nothing, and does not read the app's records |
 | `src/`, `build.py` | The parts the page is made of, and the script that joins them |
 | `test/` | The tests, with stand-ins for GitHub and for the rate service. The records in them are made up |
@@ -78,8 +81,8 @@ The note (commit message) of each version of the copy ends with one line that su
 ```
 python3 build.py          # joins src/ into dist/
 python3 test/run.py       # every test on dist/, about 15 minutes; name some to run only those
-python3 build.py next     # also copies the page to next/, the preview
-python3 build.py live     # also copies the page and its service worker to the root, the live app
+python3 build.py next     # also copies the page, manifest and icons to next/, the preview
+python3 build.py live     # also copies them and the service worker to the root, the live app
 ```
 
-The version is the one in `src/app1.js`. The tests need Node, Python with Playwright, Selenium and Pillow, and WebKitGTK with its driver for the ones that end in `_webkit`.
+The version is the one in `src/app1.js`. The icon is drawn in `src/icons/fintrack.svg`; a changed one needs new file names, since phones keep the old picture under the old name. The tests need Node, Python with Playwright, Selenium and Pillow, and WebKitGTK with its driver for the ones that end in `_webkit`.

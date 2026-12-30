@@ -593,5 +593,15 @@ eq("the month in one line for a widget: types in order, nothing without spending
 eq("an empty month and no debts", JSON.parse(C.monthNote(C.summarize([], "2027-02", "EUR", null, 0, (x) => x), "EUR", null, null, undefined)), { fintrack: 1, month: "2027-02", currency: "EUR", types: {}, days: [], paid: null, paidIn: null, rate: null, seen: 0, accounts: [] });
 eq("in one line, which starts the way a widget looks for it", (() => { const s = C.monthNote(C.summarize([], "2027-02", "EUR", null, 0, (x) => x), "EUR", null, null, 0); return [s.includes("\n"), s.startsWith('{"fintrack":1,')]; })(), [false, true]);
 
+// ----- the line that hands the copy to another FinTrack -----
+const lk = C.linkLine("name/fintrack-data", "key_" + "A1b2".repeat(20), { display: "EUR", method: "m-1", moveFrom: "", cur: null, other: "x", drawFrom: "y".repeat(61) });
+eq("the connection in one line, and back: repository, key and the choices it knows", C.readLink(lk), { repo: "name/fintrack-data", key: "key_" + "A1b2".repeat(20), prefs: { display: "EUR", method: "m-1", moveFrom: "" } });
+eq("one word with nothing that a message or a keyboard would change", [/^fintrack-connection:[A-Za-z0-9_-]+$/.test(lk), lk.length < 4000], [true, true]);
+eq("it survives blanks around it", [" " + lk, lk + "\n", "\n " + lk + " "].map((t) => (C.readLink(t) || {}).repo), Array(3).fill("name/fintrack-data"));
+eq("any length of key, so that every end of the encoding is met", [8, 9, 10, 11, 93, 400].every((n) => (C.readLink(C.linkLine("a/b", "k".repeat(n), {})) || {}).key === "k".repeat(n)), true);
+eq("letters outside plain ones are kept", C.readLink(C.linkLine("a/b", "key", { method: "\u00e7\u0645\ud83d\ude00" })).prefs, { method: "\u00e7\u0645\ud83d\ude00" });
+eq("no choices is fine", C.readLink(C.linkLine("a/b", "key")), { repo: "a/b", key: "key", prefs: {} });
+eq("anything else is not a connection", ["", null, undefined, "key_plain", lk.slice(0, -9), lk + " and more", lk.replace("fintrack", "other"), "fintrack-connection:", "fintrack-connection:!!!!!!!!", "fintrack-connection:" + Buffer.from('{"repo":"a/b"}').toString("base64url"), "fintrack-connection:" + Buffer.from('{"repo":"","key":""}').toString("base64url"), "fintrack-connection:" + Buffer.from('{"repo":1,"key":2,"x":3}').toString("base64url"), "fintrack-connection:" + Buffer.from('["a","b","c"]').toString("base64url"), "fintrack-connection:" + "A".repeat(4001)].map(C.readLink), Array(14).fill(null));
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

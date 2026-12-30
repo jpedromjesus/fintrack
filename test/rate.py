@@ -149,7 +149,7 @@ try:
         # G. records from build 2026-12-20b: the old rate gives way, the old expense keeps its rate, a restore point holds the old state
         fset(reset=True, date=D1, rate=4.016)
         c, p = ctx(browser); p.clock.set_fixed_time(T1)
-        p.goto(URL + "manifest.webmanifest")
+        p.goto(URL + "sw.js")
         p.evaluate(PLANT, {"meta/settings": dict(START), "methods/cash": {"kind": "cash", "name": "Cash", "color": "emerald", "currency": "SAR", "createdAt": 1},
                            "methods/debit": {"kind": "debit", "name": "Bank account", "color": "steel", "currency": "SAR", "createdAt": 2},
                            "tx2026/old": {"amount": 45, "currency": "SAR", "type": "groceries", "note": "", "date": "2026-12-18", "rate": 4.02, "createdAt": 3}})

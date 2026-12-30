@@ -77,6 +77,8 @@ main>.notice{margin-bottom:14px}
 .delta .ic,.t2 .ic{width:15px;height:15px;stroke-width:2.4}
 .ic.up{color:var(--bad)}.ic.down{color:var(--good)}
 .cap{font-size:13px;color:var(--ink2);line-height:1.35}
+.steps{margin:0;padding-left:22px;display:grid;gap:8px;font-size:15px;line-height:1.35}
+.steps li::marker{color:var(--ink2);font-weight:600}
 .note{font-size:13px;color:var(--ink2);background:var(--fill);border-radius:12px;padding:9px 12px;margin-top:10px}
 .h2{display:flex;align-items:baseline;gap:8px;margin:6px 2px 0}
 .h2 h2{font:700 21px/1.2 var(--font);letter-spacing:-.018em}

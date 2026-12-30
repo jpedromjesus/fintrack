@@ -32,7 +32,7 @@ POINTS = "() => new Promise((res) => { const r = indexedDB.open('fintrack-points
 def docs(p): return p.evaluate(DOCS)
 def points(p): return p.evaluate(POINTS)
 def plant(p, d, ls=None):
-    p.goto(URL + "manifest.webmanifest"); p.evaluate(PLANT, d)
+    p.goto(URL + "sw.js"); p.evaluate(PLANT, d)
     if ls: p.evaluate("(o) => { for (const k in o) localStorage.setItem('fintrack.' + k, JSON.stringify(o[k])); }", ls)
 def lsget(p, k): return p.evaluate("(k) => { const v = localStorage.getItem('fintrack.' + k); return v == null ? null : JSON.parse(v); }", k)
 def text(p, sel): return p.inner_text(sel).strip()

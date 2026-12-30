@@ -8,8 +8,8 @@ Pictures and exports go to test/out/, which is not kept in the repository."""
 import os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); PAGE = os.path.join(os.path.dirname(HERE), "dist", "index.html"); LOGS = os.path.join(HERE, "out", "logs"); os.makedirs(LOGS, exist_ok=True)
 # flows comes first: it writes the backup files that keep and webkit restore
-ALL = ["core.test.js", "ledger.js", "plan.js", "flows.py", "year.py", "worth.py", "bar.py", "alt_tour.py", "upgrade_path.py", "plan.py", "keep.py", "corrections.py", "widget.py", "rate.py",
-       "webkit.py", "keep_webkit.py", "rate_webkit.py", "year_webkit.py", "worth_webkit.py", "bar_webkit.py", "corrections_webkit.py", "plan_webkit.py"]
+ALL = ["core.test.js", "ledger.js", "plan.js", "flows.py", "year.py", "worth.py", "bar.py", "alt_tour.py", "upgrade_path.py", "plan.py", "keep.py", "corrections.py", "widget.py", "move.py", "rate.py",
+       "webkit.py", "keep_webkit.py", "rate_webkit.py", "year_webkit.py", "worth_webkit.py", "bar_webkit.py", "corrections_webkit.py", "plan_webkit.py", "move_webkit.py"]
 want = [t for t in ALL if not sys.argv[1:] or t in sys.argv[1:] or os.path.splitext(t)[0] in sys.argv[1:]]
 engine = os.path.exists("/usr/bin/WebKitWebDriver") and shutil.which("xvfb-run")
 bad = 0

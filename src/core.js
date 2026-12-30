@@ -280,6 +280,30 @@ globalThis.Core = (() => {
     return { from, min, base, plan, more: plan !== base, saved: base.free && plan.free ? round2(base.cost - plan.cost) : null, sooner: base.free && plan.free ? monthsBetween(plan.free, base.free) : null };
   }
 
+  // ----- handing the copy to another FinTrack -----
+  // iOS gives each icon on the Home Screen a store of its own, so a FinTrack added again, there or on a new phone, starts
+  // empty. One line of text carries what it needs to go on: the repository, its access key, and the few choices kept apart
+  // from the records. The line is as secret as the key in it: it goes by the clipboard from one FinTrack to the other, and
+  // is written nowhere else.
+  const LINK_HEAD = "fintrack-connection:", LINK_PREFS = ["display", "cur", "method", "drawFrom", "moveFrom", "moveTo"];
+  function linkPrefs(p) {
+    const out = {};
+    for (const k of LINK_PREFS) if (p && typeof p[k] === "string" && p[k].length <= 60) out[k] = p[k];
+    return out;
+  }
+  function linkLine(repo, key, prefs) {
+    const j = JSON.stringify({ repo, key, prefs: linkPrefs(prefs) }).replace(/[^\x20-\x7e]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    return LINK_HEAD + btoa(j).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // { repo, key, prefs }, or null for any other text.
+  function readLink(text) {
+    const m = /^\s*fintrack-connection:([A-Za-z0-9_-]{8,4000})\s*$/.exec(String(text == null ? "" : text));
+    if (!m) return null;
+    let j;
+    try { j = JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return null; }
+    return j && typeof j.repo === "string" && typeof j.key === "string" && j.repo && j.key ? { repo: j.repo, key: j.key, prefs: linkPrefs(j.prefs) } : null;
+  }
+
   // ----- changes left in the repository -----
   // A file in the folder "inbox" of the owner's private repository: records to write or remove, each with what it was expected
   // to hold before. { app, format, kind: "changes", title, changes: [{ path, was, set }] }. A `set` of null removes the record;
@@ -715,6 +739,6 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, monthNote, series,
+    LINK_PREFS, linkLine, readLink, round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, monthNote, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();

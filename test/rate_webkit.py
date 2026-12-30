@@ -55,7 +55,7 @@ try:
     def tap(sel, wait=0.9): js("const e = document.querySelector(arguments[0]); e.scrollIntoView({block:'center'}); e.click()", sel); time.sleep(wait)
     def hook():
         # a fresh start each time: no records, no settings, only the address of the stand-in
-        d.get(URL + "manifest.webmanifest")
+        d.get(URL + "sw.js")
         d.execute_async_script("const done = arguments[arguments.length-1]; let n = 0; for (const name of ['fintrack', 'fintrack-points']) { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => { if (++n === 2) done(true); }; }")
         js("localStorage.clear(); localStorage.setItem('fintrack.rateApi', JSON.stringify(arguments[0]))", FX)
 

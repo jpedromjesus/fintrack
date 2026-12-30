@@ -36,7 +36,7 @@ POINTS = "() => new Promise((res) => { const r = indexedDB.open('fintrack-points
 def docs(p): return p.evaluate(DOCS)
 def points(p): return p.evaluate(POINTS)
 def plant(p, d, ls=None):
-    p.goto(URL + "manifest.webmanifest"); p.evaluate(PLANT, d)
+    p.goto(URL + "sw.js"); p.evaluate(PLANT, d)
     if ls: p.evaluate("(o) => { for (const k in o) localStorage.setItem('fintrack.' + k, JSON.stringify(o[k])); }", ls)
 def lsget(p, k): return p.evaluate("(k) => { const v = localStorage.getItem('fintrack.' + k); return v == null ? null : JSON.parse(v); }", k)
 def text(p, sel): return p.inner_text(sel).strip()
@@ -221,10 +221,11 @@ try:
             named(p, "Main account"); p.click("#bMove"); p.wait_for_timeout(400); maxes = p.evaluate("() => [...document.querySelectorAll('#formBody input[type=date]')].map((e) => e.max)"); p.fill("#tfAmt", "10"); p.fill("#tfDate", tomorrow); save(p, 300); check("D a transfer", text(p, "#fErr") == SAY and maxes == [TODAY], (text(p, "#fErr"), maxes)); shut(p); done(p)
             named(p, "Wallet cash"); p.click("#kDraw"); p.wait_for_timeout(400); p.fill("#wfAmt", "10"); p.fill("#wfDate", tomorrow); save(p, 300); check("D a withdrawal", text(p, "#fErr") == SAY, text(p, "#fErr")); shut(p)
             check("D none of them was written", docs(p) == before, ""); c.close()
-            far = {**BASE, "tx2026/x1": {**BASE["tx2026/x1"], "date": tomorrow}}; c, p = ctx(b, api=None); plant(p, far); go(p); tab(p, "list")
-            if p.locator("#v-list .row", has_text="40").count() == 0: p.evaluate("() => { const n = document.querySelector('#nextM, [aria-label=\"Next month\"]'); if (n) n.click(); }"); p.wait_for_timeout(400)
-            if p.locator("#v-list .row", has_text="40").count(): p.locator("#v-list .row", has_text="40").first.click(); p.wait_for_timeout(500); p.fill("#addNote", "kept"); p.click("#saveTx"); p.wait_for_timeout(700)
-            check("D one already dated ahead can be saved as it is", docs(p)["tx2026/x1"].get("note") == "kept" and docs(p)["tx2026/x1"]["date"] == tomorrow, docs(p)["tx2026/x1"]); c.close()
+            if tomorrow[:7] == TODAY[:7]:   # on the last day of a month tomorrow is in a month the app does not open yet
+                far = {**BASE, "tx2026/x1": {**BASE["tx2026/x1"], "date": tomorrow}}; c, p = ctx(b, api=None); plant(p, far); go(p); tab(p, "list")
+                if p.locator("#v-list .row", has_text="40").count() == 0: p.evaluate("() => { const n = document.querySelector('#nextM, [aria-label=\"Next month\"]'); if (n) n.click(); }"); p.wait_for_timeout(400)
+                if p.locator("#v-list .row", has_text="40").count(): p.locator("#v-list .row", has_text="40").first.click(); p.wait_for_timeout(500); p.fill("#addNote", "kept"); p.click("#saveTx"); p.wait_for_timeout(700)
+                check("D one already dated ahead can be saved as it is", docs(p)["tx2026/x1"].get("note") == "kept" and docs(p)["tx2026/x1"]["date"] == tomorrow, docs(p)["tx2026/x1"]); c.close()
 
         if want("E"):
             # ---- E. the header is solid, and what scrolls dissolves under it

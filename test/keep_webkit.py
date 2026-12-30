@@ -94,7 +94,7 @@ try:
     def synced(secs=10): return until(lambda: held() == split(docs()), secs)
 
     print("engine:", js("return navigator.userAgent"))
-    d.get(URL + "manifest.webmanifest"); js("localStorage.setItem('fintrack.ghApi', JSON.stringify(arguments[0]))", MOCK)
+    d.get(URL + "sw.js"); js("localStorage.setItem('fintrack.ghApi', JSON.stringify(arguments[0]))", MOCK)
     # Before the app (and its offline helper) is loaded: the two kinds of request the app makes, as this engine sends them.
     probe = lambda init: d.execute_async_script("const done = arguments[arguments.length - 1]; fetch(arguments[0], " + init + ").then((r) => done('status ' + r.status), (e) => done('error ' + e))", MOCK + "/repos/tester/fintrack-data?_=1")
     r1 = probe("{ referrerPolicy: 'no-referrer', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer good-key' } }")

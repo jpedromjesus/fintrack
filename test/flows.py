@@ -277,7 +277,7 @@ try:
 
         # ---- J. records made by the first version carry over
         c, p = ctx(browser)
-        p.goto(URL + "manifest.webmanifest"); 
+        p.goto(URL + "sw.js"); 
         p.evaluate("""(docs) => new Promise((res, rej) => { const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'); for (const k in docs) t.objectStore('docs').put(docs[k], k); t.oncomplete = () => { r.result.close(); res(true); }; t.onerror = () => rej(t.error); }; })""", seed)
         go(p)
         d = docs(p)
