@@ -1,7 +1,8 @@
 /* FinTrack service worker: keeps the app on the device so it opens without a connection.
    The page itself is fetched fresh when there is a connection, so updates arrive on the next launch. */
-const VERSION = "fintrack-2026-12-27c";
-const SHELL = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const VERSION = "fintrack-2026-12-30a";
+// A changed icon or manifest gets a new file name: an earlier worker, and Safari itself, go on answering for the old one.
+const SHELL = ["./", "fintrack.webmanifest", "icons/fintrack-192.png", "icons/fintrack-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -47,6 +48,6 @@ self.addEventListener("fetch", (event) => {
   if (!url.pathname.startsWith(root)) return;
   const rest = url.pathname.slice(root.length);
   if (rest === "" || rest === "index.html") event.respondWith(page(request));
-  else if (rest === "manifest.webmanifest" || rest.startsWith("icons/")) event.respondWith(asset(request));
+  else if (rest === "fintrack.webmanifest" || rest.startsWith("icons/")) event.respondWith(asset(request));
   // Anything else under this address, such as a preview copy, is left to the network.
 });

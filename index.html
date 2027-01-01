@@ -11,9 +11,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1017" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="fintrack.webmanifest">
+<link rel="apple-touch-icon" href="icons/fintrack-512.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/fintrack-192.png">
 <style>
 /* FinTrack 2. Navy and steel, built to sit on an iPhone like something installed:
    the system typeface, glass bars with content running under them, sheets that follow the finger. */
@@ -94,6 +94,8 @@ main>.notice{margin-bottom:14px}
 .delta .ic,.t2 .ic{width:15px;height:15px;stroke-width:2.4}
 .ic.up{color:var(--bad)}.ic.down{color:var(--good)}
 .cap{font-size:13px;color:var(--ink2);line-height:1.35}
+.steps{margin:0;padding-left:22px;display:grid;gap:8px;font-size:15px;line-height:1.35}
+.steps li::marker{color:var(--ink2);font-weight:600}
 .note{font-size:13px;color:var(--ink2);background:var(--fill);border-radius:12px;padding:9px 12px;margin-top:10px}
 .h2{display:flex;align-items:baseline;gap:8px;margin:6px 2px 0}
 .h2 h2{font:700 21px/1.2 var(--font);letter-spacing:-.018em}
@@ -821,6 +823,30 @@ globalThis.Core = (() => {
     return { from, min, base, plan, more: plan !== base, saved: base.free && plan.free ? round2(base.cost - plan.cost) : null, sooner: base.free && plan.free ? monthsBetween(plan.free, base.free) : null };
   }
 
+  // ----- handing the copy to another FinTrack -----
+  // iOS gives each icon on the Home Screen a store of its own, so a FinTrack added again, there or on a new phone, starts
+  // empty. One line of text carries what it needs to go on: the repository, its access key, and the few choices kept apart
+  // from the records. The line is as secret as the key in it: it goes by the clipboard from one FinTrack to the other, and
+  // is written nowhere else.
+  const LINK_HEAD = "fintrack-connection:", LINK_PREFS = ["display", "cur", "method", "drawFrom", "moveFrom", "moveTo"];
+  function linkPrefs(p) {
+    const out = {};
+    for (const k of LINK_PREFS) if (p && typeof p[k] === "string" && p[k].length <= 60) out[k] = p[k];
+    return out;
+  }
+  function linkLine(repo, key, prefs) {
+    const j = JSON.stringify({ repo, key, prefs: linkPrefs(prefs) }).replace(/[^\x20-\x7e]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    return LINK_HEAD + btoa(j).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // { repo, key, prefs }, or null for any other text.
+  function readLink(text) {
+    const m = /^\s*fintrack-connection:([A-Za-z0-9_-]{8,4000})\s*$/.exec(String(text == null ? "" : text));
+    if (!m) return null;
+    let j;
+    try { j = JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return null; }
+    return j && typeof j.repo === "string" && typeof j.key === "string" && j.repo && j.key ? { repo: j.repo, key: j.key, prefs: linkPrefs(j.prefs) } : null;
+  }
+
   // ----- changes left in the repository -----
   // A file in the folder "inbox" of the owner's private repository: records to write or remove, each with what it was expected
   // to hold before. { app, format, kind: "changes", title, changes: [{ path, was, set }] }. A `set` of null removes the record;
@@ -982,6 +1008,14 @@ globalThis.Core = (() => {
       byMethod.set(t.method || "", (byMethod.get(t.method || "") || 0) + v);
     }
     return { key, total, count, skipped, byDay, cntDay, byType, byMethod };
+  }
+  // What the note of each version of the copy says about the month, for a widget that shows it: spending by type and by day as
+  // the month screen adds it up, what was paid on the debts, until when expenses written down outside the app were taken in, and
+  // the accounts that can pay, in the order of the add form.
+  function monthNote(sum, currency, debt, rate, seen, methods) {
+    const types = {}, last = sum.byDay.reduce((a, v, i) => (v > 0 ? i + 1 : a), 0);
+    for (const id of [...sum.byType.keys()].sort()) { const v = round2(sum.byType.get(id)); if (v > 0) types[id] = v; }
+    return JSON.stringify({ fintrack: 1, month: sum.key, currency, types, days: sum.byDay.slice(0, last).map(round2), paid: debt ? round2(debt.paid) : null, paidIn: debt ? debt.cur : null, rate: rate || null, seen: seen || 0, accounts: (methods || []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, cur: m.currency })) });
   }
   function series(txs, endKey, n, display, rate, norm) {
     const out = [];
@@ -1248,7 +1282,7 @@ globalThis.Core = (() => {
   const isDup = (row, txs) => txs.some((t) => t.date === row.date && t.currency === row.currency && Math.abs(t.amount - row.amount) < 0.005);
 
   return { CUR, MONTHS, DEFAULT_TYPES, pad, ymd, toDate, isYmd, dayNum, fromDayNum, addDays, monthKey, addMonths, monthsBetween, daysInMonth, lastDay, monthName, monthLabel, monthShort, dateLong, dayLabel,
-    round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, series,
+    LINK_PREFS, linkLine, readLink, round2, convert, fmt, compact, niceScale, niceSpan, parseNum, keyIn, showEntry, entryValue, cleanTx, cleanTypes, cleanDebt, cleanEntry, cleanMethod, cleanMove, cleanRecurring, recurringDate, recurringDue, recurringTotal, packDocs, splitDocs, cleanChange, changePlan, SENT_FILE, cleanSent, meant, paidBy, fileOf, copyLabel, textMark, docsMark, EMPTY_FILE, BASE_FILE, moveSides, moveCost, txValue, summarize, monthNote, series,
     timeline, balanceAt, totalSeries, netAt, netSeries, projection, cleanTerms, termPay, interestFor, interestFrom, planRun, debtPlan, blocks, cardCharges, cardDraws, accountFlow, cashFlow, cbRates, cbDefault, txCashback, cashbackMonth, METHOD_KINDS, CARD_COLORS, DEFAULT_COLOR, cleanRate, rateTakes, rateDue, normCur, cleanScan, isDup };
 })();
 </script>
@@ -1256,7 +1290,7 @@ globalThis.Core = (() => {
 const C = globalThis.Core;
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const VERSION = "2026-12-27c";
+const VERSION = "2026-12-30a";
 // Riyals per euro (mid-market) on 18 December 2026. Written only at the very first start; the day's rate from the rate
 // service replaces it as soon as there is a connection (see "the euro rate, fetched by itself" in app4.js).
 const START_RATE = { rate: 4.02, rateDate: "2026-12-18" };
@@ -1680,6 +1714,12 @@ function debtData() {
   if (!(original > 0)) return null;
   return { cur, tls, original, balance, missing, proj: C.projection(tls, todayStr(), cur, S.rate) };
 }
+// What was paid on them in one month, in the currency they are shown in.
+function paidOnDebts(D, key) {
+  let paid = 0;
+  for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paid += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+  return paid;
+}
 // What `total` a month (else the amount being tried, else the kept plan, else only the monthly payments) does to these debts.
 // `list` holds the debts it can count, `missing` the ones whose rate is not known.
 function planData(total) {
@@ -1795,7 +1835,8 @@ function renderMonth() {
   const types = [...sum.byType.entries()].sort((a, b) => b[1] - a[1]), few = types.length > 6 && !S.typesAll ? types.slice(0, 5) : types;
   const max = types.length ? types[0][1] : 0;
   if (sum.count === 0) {
-    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null));
+    out.push(h("div", { class: "empty", id: "mEmpty" }, h("p", {}, "No expenses in " + C.monthName(key) + (isCur ? " yet." : ".")), isCur ? h("button", { class: "btn primary", type: "button", onclick: () => openAdd() }, "Add an expense") : null,
+      isCur && canBring() ? h("button", { class: "link", type: "button", id: "mBring", onclick: ghBring }, "Bring my records from another FinTrack") : null));
   } else {
     out.push(section("By type"), hasPrev ? h("p", { class: "cap", style: "margin:-8px 2px 0" }, "Arrows compare with " + C.monthName(prevKey) + (isCur ? " up to day " + day + "." : ".")) : null,
       h("div", { class: "group", id: "mTypes" }, few.map(([id, v]) => {
@@ -1826,8 +1867,7 @@ function renderMonth() {
   // what is owed
   const D = debtData(), K = cardsData(), owed = [];
   if (D) {
-    let paidIn = 0;
-    for (const { debt, tl } of D.tls) for (const p of tl.points) if (p.kind === "payment" && C.monthKey(p.date) === key) paidIn += C.convert(p.amount, debt.currency, D.cur, S.rate) || 0;
+    const paidIn = paidOnDebts(D, key);
     const aim = S.plan && D.balance > 0.004 && (!S.plan.from || S.plan.from <= key) ? C.convert(S.plan.total, S.plan.currency, D.cur, S.rate) : null;   // the plan kept, once it counts
     owed.push(h("button", { class: "row", type: "button", id: "mDebt", onclick: openPlan }, h("span", { class: "badge" }, icon("flag")),
       h("span", { class: "nm" }, h("span", { class: "t1" }, "Debt left"), h("span", { class: "t2", id: "mDebtSub" }, h("span", {}, aim ? C.fmt(paidIn, D.cur, true) + " of " + C.fmt(aim, D.cur, true) + " paid in " + C.monthName(key) : paidIn > 0 ? C.fmt(paidIn, D.cur, true) + " paid in " + C.monthName(key) : "No payment logged in " + C.monthName(key)))),
@@ -3016,6 +3056,13 @@ async function ghVersions(conf, page, per) {
   }
   return { list, more: arr.length === size };
 }
+// The line under the note of each version: the month in figures, for a widget, which can read notes but not the records.
+function monthLine() {
+  try {
+    const key = C.monthKey(todayStr()), D = debtData();
+    return "\n\n" + C.monthNote(C.summarize(S.txs, key, S.display, S.rate, 0, norm), S.display, D && { paid: paidOnDebts(D, key), cur: D.cur }, S.rate, ls.get("sentSeen", 0), S.methods);
+  } catch (e) { console.error(e); return ""; }   // a copy never waits for it
+}
 // Writes to GitHub every file that differs from what it holds. One run at a time; resolves to whether GitHub is now up to date.
 function ghPush(force) {
   const conf = ghConf();
@@ -3039,7 +3086,7 @@ function ghPush(force) {
         Gh.step = [i + 1, plan.length]; ghPaint();
         const mine = await blobSha(f.text), was = tried[f.path] || [], base = files[f.path] ? files[f.path].sha : null;
         if (mine) { tried[f.path] = [...was.filter((x) => x !== mine), mine].slice(-6); ghSet({ tried }); }
-        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]";
+        const message = (why ? why + ": " : "") + C.copyLabel(f.path) + (plan.length > 1 ? ", part " + (i + 1) + " of " + plan.length : "") + " [FinTrack " + VERSION + "]" + monthLine();
         const put = (sha) => ghCall(conf, "/contents/" + f.path, { method: "PUT", slow: true, body: { message, content: b64(f.text), ...(sha ? { sha } : {}) } });
         let r = await put(base), sha = null;
         if (r.status === 409 || r.status === 422 || r.status === 404) {
@@ -3114,11 +3161,11 @@ async function inboxTake() {
 }
 async function inboxRun(conf) {
   Gh.sent = [];
-  const dir = await ghList(conf, IN_DIR);
-  if (!dir) return;
+  const asked = Date.now(), dir = await ghList(conf, IN_DIR);
   let odd = null;
-  await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
-  if (dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  if (dir) await changesRun(conf, dir).catch((e) => { odd = e; });   // a change that is stuck does not hold up the expenses
+  if (dir && dir.expenses && dir.expenses.type === "dir") await sentRun(conf);
+  ls.set("sentSeen", asked);   // every expense that was in the folder by then is among the records
   if (odd) throw odd;
 }
 async function changesRun(conf, dir) {
@@ -3257,16 +3304,92 @@ function ghPaint(force) {
     !st.conflict && (st.err === "auth" || st.err === "denied") ? h("button", { class: "btn primary wide", type: "button", id: "ghRekey", onclick: ghAskConnect }, "Enter a new key") : null,
     h("div", { class: "acts" }, h("button", { class: "btn", type: "button", id: "ghNow", disabled: !!st.conflict, onclick: async () => { const ok = await ghPush(true); toast(ok ? "Copied to GitHub" : "Not copied. " + (ghStatus() || { text: "" }).text); } }, "Copy now"),
       h("button", { class: "btn", type: "button", id: "ghOlder", onclick: ghAskVersions }, "Earlier versions")),
+    st.conflict || ["auth", "denied", "missing", "public"].includes(st.err) ? null : h("button", { class: "link", type: "button", id: "ghMove", onclick: ghAskMove }, "New icon or phone"),
     h("button", { class: "link", type: "button", id: "ghOff", onclick: ghAskOff }, "Disconnect"));
+}
+// ----- from one FinTrack to another -----
+// Text on the clipboard. Some browsers refuse the first way, so the older one is there behind it.
+async function toClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the older way */ }
+  const t = h("textarea", { readOnly: true, value: text, "aria-hidden": "true", style: "position:fixed;left:0;top:0;opacity:0" });
+  let ok = false;
+  document.body.append(t);
+  try { t.select(); t.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch { /* neither way */ }
+  t.remove();
+  return ok;
+}
+// The side that has the records: it copies its connection, once the repository holds everything entered here.
+function ghAskMove() {
+  const line = () => {
+    const c = ghConf(), prefs = {};
+    for (const k of C.LINK_PREFS) prefs[k] = ls.get(k, null);
+    return C.linkLine(c.repo, c.token, prefs);
+  };
+  const act = async (e) => {
+    const b = e.currentTarget;
+    if (await toClipboard(line())) { b.textContent = "Copied. Now open the new FinTrack"; formErr(""); } else formErr("Nothing was copied. Tap Copy again.");
+  };
+  const ready = async () => {
+    const b = $("ghMoveCopy");
+    b.disabled = true; formErr("");
+    if (ghNeedsCopy()) { b.textContent = "Copying the last changes\u2026"; await ghPush(true); }
+    if (!b.isConnected) return;
+    const late = !ghConf() || ghNeedsCopy();
+    b.disabled = false; b.textContent = late ? "Try again" : "Copy"; b.onclick = late ? ready : act;
+    if (late) formErr("Your last changes are not on GitHub yet, so the new FinTrack would not get them. " + (ghStatus() || { text: "" }).text);
+  };
+  panel("New icon or phone", () => [
+    h("p", { class: "cap" }, "A FinTrack you have just added to the Home Screen, here or on another phone, starts empty. This gives it your connection, and it loads these records from GitHub."),
+    h("ol", { class: "steps" }, h("li", {}, "Tap Copy."), h("li", {}, "Open the new FinTrack, tap Bring my records, then Paste."), h("li", {}, "Once your records are there, delete the old icon.")),
+    h("p", { class: "cap" }, "What is copied holds your access key, so paste it only into FinTrack."),
+    errLine(),
+    h("button", { class: "btn primary wide", type: "button", id: "ghMoveCopy", disabled: true }, "Copy")]);
+  ready();
+}
+// The side that starts empty: nothing entered, no copy connected, and opened as an app, since what Safari keeps stays in Safari.
+const isFresh = () => !S.txs.length && !S.entries.length && !S.moves.length && !S.debts.length && !S.recs.length;
+function canBring() { return !DEMO && !S.dead && !S.install && !ghConf() && isFresh(); }
+// The iPhone asks before a page may read the clipboard, right where the finger was.
+async function ghBring() {
+  let text = "";
+  try { text = await navigator.clipboard.readText(); } catch { /* refused, or nothing there */ }
+  const link = C.readLink(text);
+  if (S.sheet !== "form" || !$("ghKey")) ghAskConnect();
+  if (!link) return formErr((text ? "What was pasted is not from FinTrack." : "Nothing was pasted.") + " In your other FinTrack open Settings, New icon or phone, tap Copy, then come back and tap Paste.");
+  $("ghRepo").value = link.repo; $("ghKey").value = link.key;
+  return ghConnect(link);
+}
+async function ghBrought(theirs, link) {
+  for (const k in link.prefs) ls.set(k, link.prefs[k]);
+  S.display = ls.get("display", "SAR") === "EUR" ? "EUR" : "SAR";
+  await ghLoad(theirs);
+  const n = (label, v) => [h("dt", {}, label), h("dd", {}, String(v))];
+  panel("Your records are here", () => [
+    h("dl", { class: "dl", id: "ghGot" }, n("Accounts and cards", S.methods.length), n("Debts", S.debts.length), n("Expenses", S.txs.length)),
+    h("p", { class: "cap" }, "This FinTrack is connected and copies by itself from now on. You can delete the old icon."),
+    errLine(),
+    h("button", { class: "btn primary wide", type: "button", id: "ghGotOk", onclick: () => { toClipboard("FinTrack"); closeSheet(); } }, "Done")], null);   // the tap also takes the key off the clipboard
+}
+// Puts the records of the copy on this phone in place of its own, which are kept as a restore point.
+async function ghLoad(theirs) {
+  await points.add("restore", "Before loading the copy from GitHub");
+  await store.replaceAll(theirs.docs);
+  ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() });
+  await ensureDefaults();
+  ghSoon(300); renderNotice();
 }
 function ghAskConnect() {
   const conf = ghConf();
   panel(conf ? "New access key" : "Connect a repository", () => [
+    conf ? null : h("button", { class: "btn wide", type: "button", id: "ghPaste", onclick: ghBring }, "Paste from my other FinTrack"),
+    conf ? null : h("p", { class: "cap" }, "In the other one: Settings, New icon or phone, Copy. Without another one, fill these in:"),
     field("Repository", h("input", { id: "ghRepo", class: "inp", type: "text", value: conf ? conf.repo : "", readOnly: !!conf, placeholder: "name/fintrack-data", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 140 }), conf ? "To copy to another repository, disconnect first." : "The private repository that will hold the copy, written as name/repository."),
-    field("Access key", h("input", { id: "ghKey", class: "inp", type: "password", value: "", placeholder: "Paste the key", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 400 }), "A fine-grained key limited to that one repository, with Contents: Read and write. You make it on github.com: Settings, Developer settings, Personal access tokens, Fine-grained tokens. It stays in this phone's settings and is never part of a backup or of the copy."),
-    errLine(), h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: ghConnect }, "Connect")]);
+    field("Access key", h("input", { id: "ghKey", class: "inp", type: "password", value: "", placeholder: "Paste the key", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxLength: 4000 }), "A fine-grained key limited to that one repository, with Contents: Read and write. You make it on github.com: Settings, Developer settings, Personal access tokens, Fine-grained tokens. It stays in this phone's settings and is never part of a backup or of the copy."),
+    errLine(), h("button", { class: "btn primary wide", id: "fSave", type: "button", onclick: () => ghConnect() }, "Connect")]);
 }
-async function ghConnect() {
+async function ghConnect(given) {
+  const link = given || (ghConf() ? null : C.readLink($("ghKey").value));   // the line can also be pasted by hand into the field of the key
+  if (link) { $("ghRepo").value = link.repo; $("ghKey").value = link.key; }
   const repo = $("ghRepo").value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, ""), token = $("ghKey").value.trim(), b = $("fSave");
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return formErr("Write the repository as name/repository.");
   if (!token) return formErr("Paste the access key.");
@@ -3287,6 +3410,10 @@ async function ghConnect() {
   if (theirs) {
     // GitHub already holds a copy: nothing is written until it is known to match, or the owner has chosen which records to keep
     if (C.docsMark(theirs.docs) === C.docsMark(store.all())) { ls.set("ghState", { files: theirs.files, at: Date.now() }); ghSoon(300); backToSettings(); toast("Connected. GitHub already holds these records."); return; }
+    if (link && isFresh()) {   // handed over by the other FinTrack, and nothing here to lose: no question to ask
+      ls.set("ghState", { files: theirs.files, conflict: true });   // until they are loaded, nothing of this empty phone is copied over them
+      try { return await ghBrought(theirs, link); } catch { return ghAskChoose(theirs); }
+    }
     ls.set("ghState", { files: theirs.files, conflict: true });
     return ghAskChoose(theirs);
   }
@@ -3306,7 +3433,7 @@ async function ghAskChoose(given) {
   if (!fail && !theirs) { ghSet({ conflict: false, files: {} }); ghSoon(200); backToSettings(); return; }   // nothing there after all
   if (!fail && C.docsMark(theirs.docs) === C.docsMark(store.all())) { ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() }); ghSoon(200); backToSettings(); toast("The copy on GitHub matches this phone"); renderNotice(); return; }
   if (!fail) { try { const v = await ghVersions(conf, 1, 1); when = v.list.length ? v.list[0].at : NaN; } catch { when = NaN; } }
-  const mine = S.txs.length, fresh = !S.txs.length && !S.entries.length && !S.moves.length && !S.debts.length && !S.recs.length;
+  const mine = S.txs.length, fresh = isFresh();
   // GitHub's files as they are now become the base: whatever differs on this phone is written over them
   const useMine = async (files) => {
     ghSet({ files, conflict: false, err: null, errStatus: null }); Gh.why = "Records from this phone replace the copy";
@@ -3333,11 +3460,8 @@ async function ghAskChoose(given) {
     h("button", { class: "btn wide" + (fresh ? " primary" : ""), type: "button", id: "ghUseTheirs", onclick: async (e) => {
       const btn = e.currentTarget; btn.disabled = true;
       try {
-        await points.add("restore", "Before loading the copy from GitHub");
-        await store.replaceAll(theirs.docs);
-        ghSet({ files: theirs.files, conflict: false, err: null, errStatus: null, at: Date.now() });
-        await ensureDefaults();
-        ghSoon(300); backToSettings(); toast("Loaded the records from GitHub"); renderNotice();
+        await ghLoad(theirs);
+        backToSettings(); toast("Loaded the records from GitHub");
       } catch (x) { btn.disabled = false; formErr(x && x.code === "quota_exceeded" ? "Storage on this device is full." : "Couldn't load them. Try again."); }
     } }, "Load GitHub's records onto this phone"),
     fresh ? confirmBtn("Replace GitHub's copy with this empty phone", () => useMine(theirs.files), "cloud")
