@@ -85,4 +85,4 @@ python3 build.py next     # also copies the page, manifest and icons to next/, t
 python3 build.py live     # also copies them and the service worker to the root, the live app
 ```
 
-The version is the one in `src/app1.js`. The icon is drawn in `src/icons/fintrack.svg`; a changed one needs new file names, since phones keep the old picture under the old name. The tests need Node, Python with Playwright, Selenium and Pillow, and WebKitGTK with its driver for the ones that end in `_webkit`.
+The version is the one in `src/app1.js`. The icon's master picture is `src/art/icon-1024.png`, and `src/icons/` holds the sizes made from it; a changed one needs new file names, since phones keep the old picture under the old name. The tests need Node, Python with Playwright, Selenium and Pillow, and WebKitGTK with its driver for the ones that end in `_webkit`.
