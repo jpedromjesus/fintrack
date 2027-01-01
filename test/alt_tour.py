@@ -1,6 +1,7 @@
 """Look at the bracketed second currency in the preview build, and check its numbers and where it must not appear."""
 import os, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
+from clock import starts_at
 HERE = os.path.dirname(os.path.abspath(__file__)); APP, MADE = os.path.join(os.path.dirname(HERE), "dist"), os.path.join(HERE, "out"); os.makedirs(os.path.join(MADE, "shots", "alt"), exist_ok=True)
 
 ROOT, PORT = APP, 8787
@@ -19,6 +20,7 @@ try:
         b = pw.chromium.launch()
         def page(display, scheme="light", width=393):
             c = b.new_context(viewport={"width": width, "height": 852}, device_scale_factor=2, color_scheme=scheme, has_touch=True, is_mobile=True, user_agent=IPHONE)
+            c.add_init_script(starts_at(2026, 12, 28, 12))   # late in a month, so that the demo records of a whole month are there
             c.add_init_script("Object.defineProperty(Navigator.prototype, 'standalone', { get() { return true; }, configurable: true }); try { localStorage.setItem('fintrack.display', JSON.stringify('%s')); } catch (e) {}" % display)
             p = c.new_page(); p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None); p.on("pageerror", lambda e: errors.append(str(e)))
             p.goto(URL, wait_until="load"); p.wait_for_timeout(1200); return c, p

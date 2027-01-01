@@ -1,4 +1,4 @@
-"""FinTrack in WebKit (WebKitGTK, the engine family Safari uses): the Year view in Trends, on the real date (December 2026).
+"""FinTrack in WebKit (WebKitGTK, the engine family Safari uses): the Year view in Trends, on the real date, looking back at 2026.
 Records are planted in late 2025 and in 2026, every expense at 4 riyals to the euro."""
 import os, subprocess, sys, time
 from selenium import webdriver
@@ -39,9 +39,10 @@ try:
     d.execute_async_script("""const docs = arguments[0], done = arguments[arguments.length-1]; const r = indexedDB.open('fintrack', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'); for (const k in docs) t.objectStore('docs').put(docs[k], k); t.oncomplete = () => { r.result.close(); done(true); }; };""", RECORDS)
     d.get(URL); WebDriverWait(d, 15).until(lambda _: js("return !!document.querySelector('#mTotal')")); time.sleep(0.8)
     tap('#tabs [data-tab="trends"]'); tapseg("Year")
-    check("W1 the header names 2026, with year arrows", text("#title") == "Trends" and text("#titleSub") == "2026" and js("return document.querySelector('#prevM').getAttribute('aria-label')") == "Previous year" and js("return document.querySelector('#nextM').disabled") is True, (text("#titleSub"),))
-    check("W2 the year so far, with euros in brackets", text("#v-trends .plate .lab") == "Spent in 2026 so far" and text("#yTotal") == "SR 1,252" and text("#yTotalAlt") == "(\u20ac313)", (text("#v-trends .plate .lab"), text("#yTotal"), text("#yTotalAlt")))
-    check("W3 the average a month over the eleven months that are over", text("#yReadR") == "SR 100 (\u20ac25)", text("#yReadR"))
+    while int(text("#titleSub")) > 2026: tap("#prevM")
+    check("W1 the header names 2026, with year arrows", text("#title") == "Trends" and text("#titleSub") == "2026" and js("return document.querySelector('#prevM').getAttribute('aria-label')") == "Previous year" and js("return document.querySelector('#nextM').disabled") is False, (text("#titleSub"),))
+    check("W2 the year, with euros in brackets", text("#v-trends .plate .lab") == "Spent in 2026" and text("#yTotal") == "SR 1,252" and text("#yTotalAlt") == "(\u20ac313)", (text("#v-trends .plate .lab"), text("#yTotal"), text("#yTotalAlt")))
+    check("W3 the average a month over its twelve months", text("#yReadR") == "SR 104 (\u20ac26)", text("#yReadR"))
     check("W4 each type with its share", types() == [["Housing", "80% of the year", "SR 1,000", "(\u20ac250)"], ["Groceries", "12% of the year", "SR 152", "(\u20ac38)"], ["Eating out", "8% of the year", "SR 100", "(\u20ac25)"]], types())
     d.save_screenshot(OUT + "/wk-year.png")
     tap("#prevM")

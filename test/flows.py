@@ -1,6 +1,7 @@
 """FinTrack 2 end to end in Chromium at phone size: storage, payment methods, cashback, wallet, cash, bank accounts, transfers, backup, offline, preview."""
 import datetime, json, os, subprocess, sys, time
 from playwright.sync_api import sync_playwright
+from clock import starts_at
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); APP, MADE = os.path.join(os.path.dirname(HERE), "dist"), os.path.join(HERE, "out"); os.makedirs(os.path.join(MADE, "shots", "alt"), exist_ok=True)
 
@@ -10,7 +11,9 @@ PORT = 8772
 URL = "http://localhost:%d/%s" % (PORT, PATH)
 OUT = os.path.join(MADE, "shots")
 os.makedirs(OUT, exist_ok=True)
-today = datetime.date.today()
+# The old backup in fixtures/ ends in December 2026, so this test lives on 28 December 2026: the page's clock runs on from that noon.
+today = datetime.date(2026, 12, 28)
+SHIFT = starts_at(2026, 12, 28, 12)
 MON = today.strftime("%B")
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
 fails, errors, shots = [], [], []
@@ -22,6 +25,7 @@ def check(name, cond, detail=""):
 
 def ctx(browser, standalone=True, ua=IPHONE, scheme="light", w=393, hgt=852):
     c = browser.new_context(viewport={"width": w, "height": hgt}, device_scale_factor=2, color_scheme=scheme, has_touch=True, is_mobile=True, user_agent=ua, accept_downloads=True)
+    c.add_init_script(SHIFT)
     if standalone: c.add_init_script("Object.defineProperty(Navigator.prototype, 'standalone', { get() { return true; }, configurable: true });")
     p = c.new_page()
     p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)

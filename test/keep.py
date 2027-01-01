@@ -280,6 +280,7 @@ try:
             p.fill("#rcName", "Podcast"); p.fill("#rcAmt", "12"); p.click("#fSave"); p.wait_for_timeout(900)
             check("R preview adds one in memory", len(rows(p, "#recList")) == 4 and toast(p) == "Added Podcast, SR 12", (rows(p, "#recList"), toast(p)))
             close(p); tab(p, "list")
+            if today.day < 28: p.click("#prevM"); p.wait_for_timeout(500)   # early in a month not all of them have come yet
             check("R preview: demo expenses of a subscription say monthly", p.locator("#v-list .row:not(#lRecs)", has_text="Monthly").count() >= 3, p.locator("#v-list .row:not(#lRecs)", has_text="Monthly").count())
             check("R preview: the Expenses row now counts four", entry(p).startswith("Subscriptions | Monthly, 4 active | SR "), entry(p))
             go(p, URL + "?demo"); subs(p); check("R preview resets on reload", len(rows(p, "#recList")) == 3)
@@ -523,7 +524,7 @@ try:
             check("T a failure is quiet at first", not p.is_visible("#notice") and lsget(p, "ghState")["err"] == "http", (text(p, "#noticeMsg"), lsget(p, "ghState")["err"]))
             p.evaluate("(() => { const s = JSON.parse(localStorage.getItem('fintrack.ghState')); s.since = Date.now() - 3 * 864e5; s.at = Date.now() - 4 * 864e5; localStorage.setItem('fintrack.ghState', JSON.stringify(s)); })()"); go(p)
             import re
-            check("T after two days it is raised, with the day of the last copy", p.is_visible("#notice") and re.match(r"^Changes have not reached GitHub for more than two days\. Last copy: (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} \d\d:\d\d\.$", text(p, "#noticeMsg")) is not None and text(p, "#noticeBtn") == "Copy now", text(p, "#noticeMsg"))
+            check("T after two days it is raised, with the day of the last copy", p.is_visible("#notice") and re.match(r"^Changes have not reached GitHub for more than two days\. Last copy: (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}( \d{4})? \d\d:\d\d\.$", text(p, "#noticeMsg")) is not None and text(p, "#noticeBtn") == "Copy now", text(p, "#noticeMsg"))
             gset(mode="ok"); p.click("#noticeBtn"); p.wait_for_timeout(1800)
             check("T copy now from the notice", remote() == docs(p) and not p.is_visible("#notice") and toast(p) == "Copied to GitHub", toast(p))
 

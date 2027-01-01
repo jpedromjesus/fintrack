@@ -2,6 +2,7 @@
 in Chromium at the size of the owner's phone with its safe areas. GitHub is the local stand-in (ghmock.py)."""
 import datetime, json, os, subprocess, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
+from clock import starts_at
 import re
 HERE = os.path.dirname(os.path.abspath(__file__)); APP, MADE = os.path.join(os.path.dirname(HERE), "dist"), os.path.join(HERE, "out"); os.makedirs(os.path.join(MADE, "shots", "alt"), exist_ok=True)
 
@@ -78,11 +79,12 @@ def connect(p):
 def change(title, changes): return {"app": "FinTrack", "format": 1, "kind": "changes", "title": title, "changes": changes}
 
 T0 = 1797900000000
+X1 = "tx%s/x1" % TODAY[:4]   # the one expense planted is of today, so it is in the month that the app opens on
 SET = {"rate": 4.02, "rateFrom": "2026-12-18"}
 LOAN = {"name": "Loan", "currency": "EUR", "color": "plum", "startBalance": 7000, "original": 7000, "startDate": "2026-12-20", "createdAt": T0 + 5}
 BANK = {"kind": "credit", "name": "Second bank", "color": "navy", "currency": "EUR", "startBalance": 0, "startDate": "2026-12-20", "cbBase": 0, "cbHigh": 0, "cbTypes": [], "cbCap": None, "createdAt": T0 + 3}
 BASE = {"meta/settings": SET, "methods/m1": {"kind": "debit", "name": "Main account", "color": "navy", "currency": "SAR", "createdAt": T0 + 1}, "methods/m2": {"kind": "cash", "name": "Wallet cash", "color": "graphite", "currency": "SAR", "createdAt": T0 + 2},
-        "methods/m3": BANK, "debts/d1": LOAN, "tx2026/x1": {"amount": 40, "currency": "SAR", "type": "groceries", "note": "", "date": "2026-12-20", "method": "m1", "rate": 4.02, "createdAt": T0 + 9}}
+        "methods/m3": BANK, "debts/d1": LOAN, X1: {"amount": 40, "currency": "SAR", "type": "groceries", "note": "", "date": TODAY, "method": "m1", "rate": 4.02, "createdAt": T0 + 9}}
 CARD = {"kind": "credit", "name": "Loan card", "color": "plum", "currency": "EUR", "cbBase": 0, "cbHigh": 0, "cbTypes": [], "cbCap": None, "startBalance": 610, "startDate": "2026-12-20", "createdAt": T0 + 20}
 SPLIT = change("Loan split in two", [{"path": "debts/d1", "was": LOAN, "set": {**LOAN, "name": "Loan one", "startBalance": 4200, "original": 9500}}, {"path": "methods/m9", "was": None, "set": CARD}, {"path": "methods/m3", "was": BANK, "set": {**BANK, "kind": "debit"}}])
 AFTER = {**BASE, "debts/d1": SPLIT["changes"][0]["set"], "methods/m9": CARD, "methods/m3": {**BANK, "kind": "debit"}}
@@ -117,17 +119,17 @@ try:
             leave("same.json", SPLIT); n0 = len(points(p)); go(p)
             check("I records that are already so: nothing to say, no point, the file goes", until(lambda: inbox() == []) and notice(p) == "" and len(points(p)) == n0 and docs(p) == AFTER, (notice(p), len(points(p)), n0))
             until(lambda: held() == AFTER)
-            leave("late.json", change("Rename the loan", [{"path": "debts/d1", "was": LOAN, "set": {**LOAN, "name": "Other"}}, {"path": "tx2026/x1", "was": BASE["tx2026/x1"], "set": None}])); go(p)
+            leave("late.json", change("Rename the loan", [{"path": "debts/d1", "was": LOAN, "set": {**LOAN, "name": "Other"}}, {"path": X1, "was": BASE[X1], "set": None}])); go(p)
             check("I a change that no longer fits writes nothing at all", until(lambda: "did not fit your records" in notice(p)) and docs(p) == AFTER and "Undo" not in notice(p) and "Rename the loan" in notice(p), notice(p))
             check("I and its file goes too", until(lambda: inbox() == []), inbox()); p.click("#notice button:has-text('OK')"); p.wait_for_timeout(200)
             leave("bad.json", "{ not json"); leave("odd.json", change("Odd", [{"path": "../x", "set": {}}])); go(p)
             check("I a file that cannot be read says so", until(lambda: len(lsget(p, "inboxNotes")) == 2) and "could not be read" in notice(p) and "odd.json" in notice(p) and docs(p) == AFTER, notice(p))
             p.click("#notice button:has-text('OK')"); p.wait_for_timeout(200); check("I one message at a time, the newest first", "bad.json" in notice(p), notice(p)); p.click("#notice button:has-text('OK')"); p.wait_for_timeout(200); check("I then none", notice(p) == "" and until(lambda: inbox() == []), notice(p))
-            leave("notes.md", "for people"); leave("sub/x.json", SPLIT); leave("b.json", change("Second", [{"path": "debts/d1", "was": AFTER["debts/d1"], "set": {**AFTER["debts/d1"], "name": "Loan B"}}])); leave("a.json", change("First", [{"path": "tx2026/x1", "was": BASE["tx2026/x1"], "set": None}])); go(p)
-            check("I two files, both taken in, in the order of their names", until(lambda: docs(p)["debts/d1"]["name"] == "Loan B" and "tx2026/x1" not in docs(p)) and [x["title"] for x in lsget(p, "inboxNotes")] == ["First", "Second"], lsget(p, "inboxNotes"))
+            leave("notes.md", "for people"); leave("sub/x.json", SPLIT); leave("b.json", change("Second", [{"path": "debts/d1", "was": AFTER["debts/d1"], "set": {**AFTER["debts/d1"], "name": "Loan B"}}])); leave("a.json", change("First", [{"path": X1, "was": BASE[X1], "set": None}])); go(p)
+            check("I two files, both taken in, in the order of their names", until(lambda: docs(p)["debts/d1"]["name"] == "Loan B" and X1 not in docs(p)) and [x["title"] for x in lsget(p, "inboxNotes")] == ["First", "Second"], lsget(p, "inboxNotes"))
             check("I what is not a change file is left alone", until(lambda: inbox() == ["inbox/notes.md", "inbox/sub/x.json"]), inbox())
             check("I one record is counted as one", until(lambda: notice(p).startswith("Changed from your repository: Second. 1 record.")), notice(p))
-            p.click("#notice button:has-text('Undo')"); p.wait_for_timeout(700); check("I undoing the newest leaves the one before", docs(p)["debts/d1"] == AFTER["debts/d1"] and "tx2026/x1" not in docs(p) and "First" in notice(p), notice(p))
+            p.click("#notice button:has-text('Undo')"); p.wait_for_timeout(700); check("I undoing the newest leaves the one before", docs(p)["debts/d1"] == AFTER["debts/d1"] and X1 not in docs(p) and "First" in notice(p), notice(p))
             p.click("#notice button:has-text('Undo')"); p.wait_for_timeout(700); check("I and undoing that one too brings everything back", docs(p) == AFTER and notice(p) == "", notice(p))
             p.click('#tabs [data-tab="wallet"]'); p.wait_for_timeout(500); named(p, "Loan one"); p.click("#wEdit"); p.wait_for_timeout(400); p.fill("#afName", "Loan B"); save(p); done(p); tab(p, "month"); until(lambda: held() == docs(p))
             # a file that cannot be removed is taken in only once
@@ -222,10 +224,10 @@ try:
             named(p, "Wallet cash"); p.click("#kDraw"); p.wait_for_timeout(400); p.fill("#wfAmt", "10"); p.fill("#wfDate", tomorrow); save(p, 300); check("D a withdrawal", text(p, "#fErr") == SAY, text(p, "#fErr")); shut(p)
             check("D none of them was written", docs(p) == before, ""); c.close()
             if tomorrow[:7] == TODAY[:7]:   # on the last day of a month tomorrow is in a month the app does not open yet
-                far = {**BASE, "tx2026/x1": {**BASE["tx2026/x1"], "date": tomorrow}}; c, p = ctx(b, api=None); plant(p, far); go(p); tab(p, "list")
+                AHEAD = "tx%s/x1" % tomorrow[:4]; far = {**{k: v for k, v in BASE.items() if k != X1}, AHEAD: {**BASE[X1], "date": tomorrow}}; c, p = ctx(b, api=None); plant(p, far); go(p); tab(p, "list")
                 if p.locator("#v-list .row", has_text="40").count() == 0: p.evaluate("() => { const n = document.querySelector('#nextM, [aria-label=\"Next month\"]'); if (n) n.click(); }"); p.wait_for_timeout(400)
                 if p.locator("#v-list .row", has_text="40").count(): p.locator("#v-list .row", has_text="40").first.click(); p.wait_for_timeout(500); p.fill("#addNote", "kept"); p.click("#saveTx"); p.wait_for_timeout(700)
-                check("D one already dated ahead can be saved as it is", docs(p)["tx2026/x1"].get("note") == "kept" and docs(p)["tx2026/x1"]["date"] == tomorrow, docs(p)["tx2026/x1"]); c.close()
+                check("D one already dated ahead can be saved as it is", docs(p)[AHEAD].get("note") == "kept" and docs(p)[AHEAD]["date"] == tomorrow, docs(p)[AHEAD]); c.close()
 
         if want("E"):
             # ---- E. the header is solid, and what scrolls dissolves under it
@@ -268,7 +270,7 @@ try:
 
         if want("M"):
             # ---- M. the month: by type first, long names whole, no empty bars
-            c, p = ctx(b, api=None); go(p, 1100, URL + "?demo"); ys = {k: p.evaluate("(s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top : null; }", k) for k in ("#mTotal", "#mTypes", "#mPaid", "#mOwed", "#mLatest")}
+            c, p = ctx(b, api=None, init=starts_at(2026, 12, 28, 12)); go(p, 1100, URL + "?demo"); ys = {k: p.evaluate("(s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top : null; }", k) for k in ("#mTotal", "#mTypes", "#mPaid", "#mOwed", "#mLatest")}
             check("M the order: total, by type, paid with, balances, latest", list(ys.values()) == sorted(ys.values()) and None not in ys.values(), ys)
             check("M the first five types, and the rest one tap away", p.locator("#mTypes .row").count() == 5 and text(p, "#mTypesAll").startswith("Show all "), text(p, "#mTypesAll")); n = int(text(p, "#mTypesAll").split()[2]); y0 = p.evaluate("() => document.querySelector('#main').scrollTop"); p.click("#mTypesAll"); p.wait_for_timeout(300)
             check("M all of them", p.locator("#mTypes .row").count() == n and text(p, "#mTypesAll") == "Show the first five", p.locator("#mTypes .row").count()); p.click("#mTypesAll"); p.wait_for_timeout(300); check("M and back", p.locator("#mTypes .row").count() == 5, "")

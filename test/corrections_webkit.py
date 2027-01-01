@@ -28,7 +28,7 @@ def until(fn, secs=12):
         time.sleep(0.25)
     return False
 LOAN = {"name": "Loan", "currency": "EUR", "color": "plum", "startBalance": 7000, "original": 7000, "startDate": "2026-12-20", "createdAt": T0 + 5}
-BASE = {"meta/settings": {"rate": 4.02, "rateFrom": "2026-12-18"}, "debts/d1": LOAN, "tx2026/x1": {"amount": 40, "currency": "SAR", "type": "groceries", "note": "", "date": "2026-12-20", "method": "m0", "rate": 4.02, "createdAt": T0 + 9}}
+BASE = {"meta/settings": {"rate": 4.02, "rateFrom": "2026-12-18"}, "debts/d1": LOAN, "tx%d/x1" % TODAY.year: {"amount": 40, "currency": "SAR", "type": "groceries", "note": "", "date": str(TODAY), "method": "m0", "rate": 4.02, "createdAt": T0 + 9}}
 for i in range(7): BASE["methods/m%d" % i] = {"kind": "debit", "name": "Account %d" % i, "color": "navy", "currency": "SAR", "createdAt": T0 + 10 + i}
 NEW = {**LOAN, "name": "Loan one", "startBalance": 4200, "original": 9500}
 AFTER = {**BASE, "debts/d1": NEW}
